@@ -1,0 +1,41 @@
+# Tema visual de LR Promo: papel caqui, carbón y cobalto, tipografía Geist incluida en /static
+
+[server]
+enableStaticServing = true
+maxUploadSize = 25
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#2F4FFC"
+backgroundColor = "#EEEEE2"
+secondaryBackgroundColor = "#F8F8F0"
+textColor = "#232323"
+linkColor = "#2F4FFC"
+borderColor = "#CFCFC1"
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+baseFontSize = 15
+font = "Geist"
+codeFont = "Geist Mono"
+headingFontWeights = [300, 400, 500, 500, 500, 500]
+headingFontSizes = ["4.25rem", "1.35rem", "1.05rem"]
+
+[[theme.fontFaces]]
+family = "Geist"
+url = "app/static/Geist-Variable.woff2"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Geist Mono"
+url = "app/static/GeistMono-Regular.woff2"
+weight = "400"
+
+[theme.sidebar]
+backgroundColor = "#F8F8F0"
