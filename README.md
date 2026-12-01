@@ -38,7 +38,7 @@ en el Firewall de Windows cuando lo pregunte.
 
 | Usuario | Rol | Qué puede hacer |
 |---|---|---|
-| `lilian` | Gerente general | Cargar arte, aprobar arte, buscar y reutilizar diseños, aprobar la primera muestra |
+| `lilian` | Gerente general | Registrar pedidos, cargar arte, aprobar arte, buscar y reutilizar diseños, aprobar la primera muestra |
 | `camilo` | Director de fotografía | Segundo aprobador del arte |
 | `asistente` | Asistente de seguimiento | Registrar pedidos y el envío a marcación |
 | `manuela` | Control de calidad y embalaje | Recibir el pedido, registrar la primera muestra con fotos y el conteo |
@@ -59,7 +59,7 @@ lrpromo_streamlit/
 ├── schema.sql        # Tablas de la base de datos
 ├── .streamlit/config.toml   # Tema de colores y tipografía de Streamlit
 ├── static/           # Tipografía Geist incluida (funciona sin internet, licencia OFL)
-├── tests/test_criterios.py  # Una prueba por cada criterio de aceptación
+├── tests/test_criterios.py  # Pruebas automáticas de las reglas de negocio
 ├── ejemplos/         # Un PDF de arte y una foto para probar las cargas
 └── datos/            # Se crea al ejecutar: base de datos y archivos subidos
 ```
@@ -69,41 +69,49 @@ La separación es a propósito: **`logica.py` no sabe nada de Streamlit**. Cada 
 que lanza `ErrorNegocio` si no se cumple. `app.py` solo llama esas funciones y muestra el
 mensaje. Así las pruebas verifican las reglas sin abrir el navegador.
 
-## Historias implementadas
+## Historias implementadas (Sprint Backlog)
 
-| Historia | Dónde está en la app | Función en `logica.py` |
+La numeración es la del **Sprint Backlog** (hoja "Sprint Backlog (Sprint 1)" del Product Backlog).
+Son 13 historias con 44 escenarios de aceptación.
+
+| Historia | Dónde está en la app | Dónde está la regla |
 |---|---|---|
-| **HU09** Registrar pedido | Menú *Registrar pedido* (asistente) | `registrar_pedido` |
-| **HU02** Consultar diseños anteriores | Menú *Diseños anteriores* (gerente) | `buscar_disenos`, `reutilizar_diseno` |
-| **HU03** Cargar arte para aprobación | Detalle del pedido → *Aprobación del arte* | `cargar_arte` |
-| **HU04** Aprobar el arte con doble verificación | Detalle del pedido → *Aprobar arte / Rechazar* | `aprobar_arte`, `rechazar_arte`, `registrar_marcacion` |
-| **HU05** Registrar el control de calidad | Detalle del pedido → *Control de calidad* | `registrar_recepcion`, `registrar_muestra`, `registrar_conteo` |
+| **HU01** Iniciar sesión en el sistema | Pantalla de ingreso y botón *Salir* | `autenticar`; claves cifradas con PBKDF2 (`generate_password_hash`) |
+| **HU02** Trabajar solo con las acciones de mi rol | Menú y formularios según rol y etapa del pedido | Navegación al final de `app.py` y `_exigir_rol` |
+| **HU03** Registrar pedido | Menú *Registrar pedido* (asistente) | `registrar_pedido` (incluye empresa nueva o existente por NIT y orden de compra duplicada) |
+| **HU04** Consultar diseños anteriores | Menú *Diseños anteriores* (gerente) | `buscar_disenos`, `reutilizar_diseno` |
+| **HU05** Cargar arte para aprobación | Detalle del pedido → *Aprobación del arte* | `cargar_arte` |
+| **HU06** Consultar el arte y sus versiones | Detalle del pedido → *Descargar el PDF del arte* y *Versiones anteriores* | `detalle_pedido`, `leer_archivo` |
+| **HU07** Aprobar el arte con doble verificación | Detalle del pedido → *Aprobar arte / Rechazar* | `aprobar_arte`, `rechazar_arte` |
+| **HU08** Registrar el envío al taller de marcación | Detalle del pedido → *Registrar envío* (asistente) | `registrar_marcacion` (bloquea si no hay dos aprobaciones) |
+| **HU09** Recibir el pedido en control de calidad | Detalle del pedido → *Confirmar recepción* (calidad) | `registrar_recepcion` |
+| **HU10** Registrar el control de calidad del pedido | Detalle del pedido → *Control de calidad* | `registrar_muestra`, `registrar_conteo` |
+| **HU11** Aprobar la primera muestra | Detalle del pedido → fotos y *Aprobar muestra* / *Rechazar* (gerente) | `decidir_muestra` |
+| **HU12** Ver lo que tengo pendiente | Panel de pedidos → bloque *Te esperan* | `pendientes` |
+| **HU13** Consultar el historial de un pedido | Detalle del pedido → línea de etapas, documentos e historial | `detalle_pedido` y la tabla `historial` |
 
-También van versiones mínimas de **HU10** (`decidir_muestra`), **HU11** (panel y bloque
-"Te esperan") y el escenario 2 de **HU13** (registrar el envío a marcación).
+### Fuera de este sprint
 
-## Pruebas automáticas de los criterios de aceptación
+Aparecen en el modelo verbal de la solución pero no hacen parte del Sprint Backlog: alertas de
+atraso, coordinación de recogida y traslado, embalaje y entrega, remisión firmada, factura
+electrónica y aviso al cliente, y el administrador de usuarios. Quedan para sprints posteriores.
+
+## Pruebas automáticas
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-21 pruebas, una por cada escenario Dado que / Cuando / Entonces del Sprint Backlog.
+Son 21 pruebas sobre las reglas de negocio más críticas de `logica.py`:
 
-## Guion sugerido para la sustentación
+| Historia | Escenarios con prueba automática |
+|---|---|
+| HU03 Registrar pedido | 1, 2 y 3 (registro exitoso, campos vacíos, orden duplicada) |
+| HU04 Consultar diseños anteriores | 1, 2 y 3 |
+| HU05 Cargar arte | 1, 2 y 3 |
+| HU07 Doble aprobación | 1 a 5, y que solo los aprobadores puedan aprobar |
+| HU10 Control de calidad | 1 a 4, y muestra sin fotos |
+| HU11 Aprobar la primera muestra | Rechazo de la muestra |
 
-1. Entrar como `asistente` → *Registrar pedido* → enviar vacío (dice qué falta) → llenar y registrar.
-2. Repetir con el mismo NIT y número de OC → avisa que la orden ya existe.
-3. Como `lilian` → *Abrir* el pedido → cargar el PDF de `ejemplos/` con técnica y Pantone → *Aprobar arte* (queda 1 de 2). Volver a aprobar → pide una persona distinta.
-4. Como `asistente` → intentar *Registrar envío* → el sistema lo bloquea.
-5. Como `camilo` → *Aprobar arte* → queda Aprobado. Ahora el asistente sí puede registrar el envío.
-6. En el celular, como `manuela` → confirmar recepción → tomar la foto con la cámara → intentar el conteo (bloqueado hasta que la gerente apruebe).
-7. Como `lilian` → aprobar la muestra → como `manuela` registrar buenas y defectuosas (deben sumar lo recibido).
-8. Como `lilian` → *Diseños anteriores* → buscar "Fondo" → reutilizar el diseño en un pedido nuevo de ese cliente.
-
-## Diferencias con la versión en Flask
-
-- Todo es Python: no hay plantillas HTML que mantener, salvo las piezas de `componentes.py`.
-- Cada vez que alguien hace clic, Streamlit vuelve a ejecutar `app.py` de arriba a abajo. Por eso
-  la sesión (quién inició sesión, qué pedido está abierto) se guarda en `st.session_state`.
-- Si recargan la página del navegador (F5) se cierra la sesión: es normal en Streamlit.
+El resto de escenarios (HU01, HU02, HU06, HU08, HU09, HU12, HU13 y el escenario 4 de HU03) se
+verifican manualmente en la aplicación.

@@ -128,7 +128,7 @@ def preparar_base_datos(reiniciar=False):
 
 
 def _cargar_datos_demo(con):
-    """Usuarios de prueba (clave 1234) y un pedido antiguo con un arte aprobado (para HU02)."""
+    """Usuarios de prueba (clave 1234) y un pedido antiguo con un arte aprobado (para HU04)."""
     usuarios = [
         ("lilian", "Lilian (Gerente)", "gerente"),
         ("camilo", "Camilo (Director de fotografía)", "aprobador"),
@@ -259,7 +259,7 @@ def autenticar(usuario, clave):
 
 
 # ---------------------------------------------------------------------------
-# HU09 Registrar pedido
+# HU03 Registrar pedido
 # ---------------------------------------------------------------------------
 
 def registrar_pedido(usuario, datos, productos):
@@ -316,7 +316,7 @@ def registrar_pedido(usuario, datos, productos):
 
 
 # ---------------------------------------------------------------------------
-# HU03 Cargar arte para aprobación
+# HU05 Cargar arte para aprobación
 # ---------------------------------------------------------------------------
 
 def cargar_arte(usuario, pedido_id, contenido_pdf, nombre_pdf, tecnica, pantone):
@@ -355,7 +355,7 @@ def cargar_arte(usuario, pedido_id, contenido_pdf, nombre_pdf, tecnica, pantone)
 
 
 # ---------------------------------------------------------------------------
-# HU04 Aprobar el arte con doble verificación
+# HU07 Aprobar el arte con doble verificación
 # ---------------------------------------------------------------------------
 
 def aprobar_arte(usuario, arte_id):
@@ -402,7 +402,7 @@ def rechazar_arte(usuario, arte_id, motivo):
     return "Arte rechazado. Se avisó a la gerente para que cargue una nueva versión."
 
 
-# Envío a marcación (HU13, escenario 2): aquí se hace cumplir el bloqueo de HU04
+# HU08 Registrar el envío a marcación: aquí se hace cumplir el bloqueo de HU07
 def registrar_marcacion(usuario, pedido_id, taller, fecha_prometida):
     _exigir_rol(usuario, "asistente")
     with conexion() as con:
@@ -426,7 +426,7 @@ def registrar_marcacion(usuario, pedido_id, taller, fecha_prometida):
 
 
 # ---------------------------------------------------------------------------
-# HU02 Consultar diseños anteriores del cliente
+# HU04 Consultar diseños anteriores del cliente
 # ---------------------------------------------------------------------------
 
 def buscar_disenos(texto):
@@ -483,7 +483,7 @@ def reutilizar_diseno(usuario, arte_id, pedido_id):
 
 
 # ---------------------------------------------------------------------------
-# HU05 Registrar el control de calidad  (+ recepción del pedido, HU14 escenario 3)
+# HU09 Recibir el pedido y HU10 Registrar el control de calidad
 # ---------------------------------------------------------------------------
 
 def registrar_recepcion(usuario, pedido_id, unidades):
@@ -547,7 +547,7 @@ def registrar_conteo(usuario, pedido_id, buenas, defectuosas):
     return "Conteo guardado. El pedido pasó a embalaje."
 
 
-# HU10 Aprobar la primera muestra (versión mínima)
+# HU11 Aprobar la primera muestra
 def decidir_muestra(usuario, muestra_id, aprobar, motivo=""):
     _exigir_rol(usuario, "gerente")
     with conexion() as con:

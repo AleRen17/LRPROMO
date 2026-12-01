@@ -98,7 +98,7 @@ def pagina_ingreso():
 
 
 # ---------------------------------------------------------------------------
-# Panel de pedidos (versión mínima de HU11)
+# Panel de pedidos (HU12: lo que tengo pendiente)
 # ---------------------------------------------------------------------------
 
 def pagina_panel():
@@ -128,7 +128,7 @@ def pagina_panel():
 
 
 # ---------------------------------------------------------------------------
-# HU09 Registrar pedido
+# HU03 Registrar pedido
 # ---------------------------------------------------------------------------
 
 def grupo(titulo, ayuda):
@@ -188,7 +188,7 @@ def pagina_nuevo():
 
 
 # ---------------------------------------------------------------------------
-# Detalle del pedido: HU03, HU04, HU05, HU10
+# Detalle del pedido: HU05 a HU11 y HU13
 # ---------------------------------------------------------------------------
 
 def pagina_detalle():
@@ -378,7 +378,7 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa):
 
 
 # ---------------------------------------------------------------------------
-# HU02 Consultar diseños anteriores del cliente
+# HU04 Consultar diseños anteriores del cliente
 # ---------------------------------------------------------------------------
 
 def pagina_disenos():

@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         return pid, self.arte(pid)["id"]
 
 
-class HU09RegistrarPedido(Base):
+class HU03RegistrarPedido(Base):
     def test_1_registro_exitoso(self):
         pid = self.pedido()
         p = L.detalle_pedido(pid)
@@ -73,7 +73,7 @@ class HU09RegistrarPedido(Base):
         self.assertEqual(len(L.pedidos_en_curso()), 1)
 
 
-class HU02ConsultarDisenos(Base):
+class HU04ConsultarDisenos(Base):
     def test_1_busqueda_con_resultados(self):
         r = L.buscar_disenos("900111222")
         self.assertEqual(r[0]["disenos"][0]["productos"], "Llaveros metálicos aniversario 5 años")
@@ -93,7 +93,7 @@ class HU02ConsultarDisenos(Base):
         self.assertEqual(a["decisiones"], [])
 
 
-class HU03CargarArte(Base):
+class HU05CargarArte(Base):
     def test_1_carga_exitosa(self):
         pid, _ = self.con_arte()
         a = self.arte(pid)
@@ -117,7 +117,7 @@ class HU03CargarArte(Base):
         self.assertEqual((artes[1]["estado"], artes[1]["motivo_rechazo"]), ("Rechazado", "Logo pixelado"))
 
 
-class HU04DobleAprobacion(Base):
+class HU07DobleAprobacion(Base):
     def test_1_primera_aprobacion(self):
         pid, aid = self.con_arte()
         L.aprobar_arte(self.u["lilian"], aid)
@@ -164,7 +164,7 @@ class HU04DobleAprobacion(Base):
         self.assertEqual(self.arte(pid)["estado"], "Pendiente de aprobación")
 
 
-class HU05ControlDeCalidad(Base):
+class HU10ControlDeCalidad(Base):
     def preparar(self):
         pid, aid = self.con_arte()
         L.aprobar_arte(self.u["lilian"], aid)
@@ -210,7 +210,7 @@ class HU05ControlDeCalidad(Base):
             L.registrar_conteo(self.u["manuela"], pid, 490, 5)
         self.assertEqual(L.detalle_pedido(pid)["pedido"]["etapa"], "Control de calidad")
 
-    def test_hu10_rechazo_de_la_muestra(self):
+    def test_hu11_rechazo_de_la_muestra(self):
         pid, mid = self.con_muestra()
         L.decidir_muestra(self.u["lilian"], mid, False, "Marca corrida")
         m = L.detalle_pedido(pid)["muestra"]
