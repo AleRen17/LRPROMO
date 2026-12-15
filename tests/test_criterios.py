@@ -22,7 +22,18 @@ DATOS = {
     "direccion_entrega": "Carrera 50 # 10-20, Medellín",
 }
 PRODUCTOS = [("Tulas de algodón crudo", 500)]
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40  # basta con el nombre .png para la regla de extensión
+
+
+def _png():
+    """Una imagen PNG real de 4x4 píxeles (el sistema ya no acepta archivos que solo dicen ser imágenes)."""
+    import io
+    from PIL import Image
+    salida = io.BytesIO()
+    Image.new("RGB", (4, 4), "blue").save(salida, "PNG")
+    return salida.getvalue()
+
+
+PNG = _png()
 
 
 class Base(unittest.TestCase):

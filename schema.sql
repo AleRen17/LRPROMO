@@ -1,5 +1,14 @@
--- Base de datos del sistema de seguimiento de pedidos de LR Promo (Sprint 1)
+-- Base de datos del sistema de seguimiento de pedidos de LR Promo (Sprint 1).
+-- Las tablas del Sprint 2 están en schema_sprint2.sql.
 
+DROP TABLE IF EXISTS factura_items;
+DROP TABLE IF EXISTS facturas;
+DROP TABLE IF EXISTS entregas;
+DROP TABLE IF EXISTS remisiones;
+DROP TABLE IF EXISTS recogidas;
+DROP TABLE IF EXISTS alertas;
+DROP TABLE IF EXISTS abastecimientos;
+DROP TABLE IF EXISTS correos;
 DROP TABLE IF EXISTS historial;
 DROP TABLE IF EXISTS fotos_muestra;
 DROP TABLE IF EXISTS muestras;
@@ -17,7 +26,9 @@ CREATE TABLE usuarios (
     clave_hash TEXT NOT NULL,
     -- gerente | aprobador | asistente | calidad | transportador | admin
     rol TEXT NOT NULL,
-    activo INTEGER NOT NULL DEFAULT 1
+    activo INTEGER NOT NULL DEFAULT 1,
+    correo TEXT,
+    debe_cambiar_clave INTEGER NOT NULL DEFAULT 0   -- 1 mientras use la clave inicial (HU14)
 );
 
 CREATE TABLE clientes (
