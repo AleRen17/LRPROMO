@@ -18,7 +18,7 @@ from logica import ErrorNegocio, codigo_pedido
 FILAS_PRODUCTOS = 5
 
 st.set_page_config(page_title="LR Promo | Seguimiento de pedidos", page_icon="🟦", layout="wide")
-L.preparar_base_datos()
+L.preparar_base_datos(empresas_prueba=True)
 st.html(f"<style>{Path(__file__).with_name('estilo.css').read_text(encoding='utf8')}</style>")
 
 
@@ -171,7 +171,7 @@ def pagina_nuevo():
                                          "El correo recibe el aviso de entrega."):
             a, b = st.columns(2)
             d["cliente_nombre"] = a.text_input("Nombre del cliente")
-            d["cliente_nit"] = b.text_input("NIT", placeholder="900123456-7")
+            d["cliente_nit"] = b.text_input("NIT")
             d["contacto_nombre"] = a.text_input("Nombre del contacto")
             d["contacto_telefono"] = b.text_input("Teléfono")
             d["contacto_correo"] = st.text_input("Correo")
@@ -200,7 +200,7 @@ def pagina_nuevo():
                 arte_pdf = st.file_uploader("Arte en PDF", type=["pdf"], key="arte_nuevo")
                 a, b = st.columns(2)
                 tecnica = a.selectbox("Técnica de marcación", L.TECNICAS, index=None, placeholder="Selecciona")
-                pantone = b.text_input("Código Pantone", placeholder="286 C")
+                pantone = b.text_input("Código Pantone")
         st.divider()
         mostrar_aviso("nuevo")  # junto al botón, que es donde está la persona al enviar
         _, boton = st.columns([3, 1])
@@ -283,8 +283,7 @@ def seccion_arte(p, arte, artes, rol, i_etapa):
                 if aprobar.button("Aprobar arte", type="primary", use_container_width=True):
                     ejecutar("arte", L.aprobar_arte, u, arte["id"])
                     st.rerun()
-                texto = motivo.text_input("Motivo del rechazo", label_visibility="collapsed",
-                                          placeholder="Motivo del rechazo", key="motivo_arte")
+                texto = motivo.text_input("Motivo del rechazo", key="motivo_arte")
                 if rechazar.button("Rechazar", use_container_width=True):
                     ejecutar("arte", L.rechazar_arte, u, arte["id"], texto)
                     st.rerun()
@@ -301,7 +300,7 @@ def seccion_arte(p, arte, artes, rol, i_etapa):
                 archivo = st.file_uploader("Arte en PDF", type=["pdf"])
                 a, b = st.columns(2)
                 tecnica = a.selectbox("Técnica de marcación", L.TECNICAS, index=None, placeholder="Selecciona")
-                pantone = b.text_input("Código Pantone", placeholder="286 C")
+                pantone = b.text_input("Código Pantone")
                 buscar, _, cargar = st.columns([1.4, 0.6, 1.4])
                 enviado = cargar.form_submit_button("Cargar y enviar a aprobación", type="primary",
                                                     use_container_width=True)
@@ -334,7 +333,7 @@ def seccion_marcacion(p, rol, i_etapa):
         elif rol == "asistente" and i_etapa <= 1:
             with st.form("marcacion", border=False):
                 a, b = st.columns(2)
-                taller = a.text_input("Taller de marcación", placeholder="Taller de tampografía Robledo")
+                taller = a.text_input("Taller de marcación")
                 fecha = b.date_input("Fecha prometida", value=None, format="DD/MM/YYYY")
                 boton, nota = st.columns([1, 2.5], vertical_alignment="center")
                 enviado = boton.form_submit_button("Registrar envío", type="primary", use_container_width=True)
@@ -390,8 +389,7 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa, recogida=None):
                 if aprobar.button("Aprobar muestra", type="primary", use_container_width=True):
                     ejecutar("calidad", L.decidir_muestra, u, muestra["id"], True)
                     st.rerun()
-                texto = motivo.text_input("Motivo del rechazo", label_visibility="collapsed",
-                                          placeholder="Motivo del rechazo", key="motivo_muestra")
+                texto = motivo.text_input("Motivo del rechazo", key="motivo_muestra")
                 if rechazar.button("Rechazar", key="rechazar_muestra", use_container_width=True):
                     ejecutar("calidad", L.decidir_muestra, u, muestra["id"], False, texto)
                     st.rerun()
@@ -418,15 +416,21 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa, recogida=None):
 
             st.divider()
             html('<h3 class="subtitulo">Registrar cantidades</h3>')
+            # El conteo queda bloqueado hasta que la gerente apruebe la primera muestra (HU10 y HU11)
+            bloqueado = not muestra or muestra["estado"] != L.MUESTRA_APROBADA
             with st.form("conteo", border=False):
                 a, b = st.columns(2)
-                buenas = a.number_input("Unidades buenas", min_value=0, step=1, value=None)
-                defectuosas = b.number_input("Unidades defectuosas", min_value=0, step=1, value=None)
+                buenas = a.number_input("Unidades buenas", min_value=0, step=1, value=None, disabled=bloqueado)
+                defectuosas = b.number_input("Unidades defectuosas", min_value=0, step=1, value=None,
+                                             disabled=bloqueado)
                 boton, nota = st.columns([1, 2.5], vertical_alignment="center")
-                enviado = boton.form_submit_button("Guardar conteo", type="primary", use_container_width=True)
-                nota.caption(f"Deben sumar {p['unidades_recibidas']}. Se habilita cuando la gerente "
-                             "aprueba la muestra.")
-            if enviado:
+                enviado = boton.form_submit_button("Guardar conteo", type="primary", use_container_width=True,
+                                                   disabled=bloqueado)
+                if bloqueado:
+                    nota.caption("Bloqueado: se habilita cuando la gerente aprueba la primera muestra.")
+                else:
+                    nota.caption(f"Deben sumar {p['unidades_recibidas']}.")
+            if enviado and not bloqueado:
                 ejecutar("calidad", L.registrar_conteo, u, p["id"], buenas, defectuosas)
                 st.rerun()
 
@@ -487,7 +491,7 @@ def seccion_abastecimiento(p, info, rol):
                 with st.form(f"alerta_{a['id']}", border=False):
                     st.caption(f"Alerta de {a['proveedor']}: registra la respuesta del proveedor o taller.")
                     texto, fecha = st.columns([2, 1])
-                    respuesta = texto.text_input("Respuesta", key=f"resp_{a['id']}", placeholder="Qué dijo el proveedor")
+                    respuesta = texto.text_input("Respuesta", key=f"resp_{a['id']}")
                     nueva = fecha.date_input("Nueva fecha prometida", value=None, format="DD/MM/YYYY",
                                              key=f"fecha_{a['id']}")
                     cumplio_col, reprogramar_col = st.columns(2)
@@ -503,8 +507,8 @@ def seccion_abastecimiento(p, info, rol):
                 with st.form("abastecimiento", border=False, clear_on_submit=True):
                     a, b = st.columns(2)
                     modalidad = a.selectbox("Modalidad", L.MODALIDADES, index=None, placeholder="Selecciona")
-                    proveedor = b.text_input("Proveedor o taller", placeholder="Taller de maquila")
-                    descripcion = a.text_input("Qué se compra o fabrica", placeholder="Cajas de litografía")
+                    proveedor = b.text_input("Proveedor o taller")
+                    descripcion = a.text_input("Qué se compra o fabrica")
                     dias = b.number_input("Tiempo de entrega (días hábiles)", min_value=0, step=1, value=None)
                     enviado = st.form_submit_button("Guardar y programar alerta", type="primary")
                 if enviado:
@@ -539,7 +543,7 @@ def seccion_recogida(p, recogida, rol):
             with st.form("recogida", border=False):
                 a, b, c = st.columns([1.2, 1.5, 1])
                 elegido = a.selectbox("Transportador", list(opciones), index=None, placeholder="Selecciona")
-                lugar = b.text_input("Lugar de recogida", placeholder="Taller de tampografía Robledo")
+                lugar = b.text_input("Lugar de recogida")
                 fecha = c.date_input("Fecha", value=None, format="DD/MM/YYYY")
                 enviado = st.form_submit_button("Programar recogida", type="primary")
             if enviado:
@@ -605,10 +609,10 @@ def seccion_despacho(p, info, rol):
                     transportadora = guia = ""
                     if p["tipo_entrega"] == "Nacional":
                         a, b = st.columns(2)
-                        transportadora = a.text_input("Transportadora", placeholder="TCC")
+                        transportadora = a.text_input("Transportadora")
                         guia = b.text_input("Número de guía")
                     novedad = st.checkbox("Entrega con novedad")
-                    observacion = st.text_input("Observación de la novedad", placeholder="Qué faltó o qué pasó")
+                    observacion = st.text_input("Observación de la novedad")
                     enviado = st.form_submit_button("Confirmar entrega", type="primary")
                 if enviado:
                     contenido, nombre = (soporte.getvalue(), soporte.name) if soporte else \
@@ -721,7 +725,7 @@ def pagina_disenos():
     with st.form("buscar", border=False):
         campo, boton = st.columns([5, 1], vertical_alignment="bottom")
         texto = campo.text_input("Nombre o NIT del cliente", value=st.session_state.get("busqueda", ""),
-                                 placeholder="Nombre o NIT del cliente", label_visibility="collapsed")
+                                 )
         if boton.form_submit_button("Buscar", type="primary", use_container_width=True):
             st.session_state["busqueda"] = texto
 

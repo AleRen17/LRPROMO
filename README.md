@@ -25,7 +25,9 @@ streamlit run app.py
 
 Se abre sola en el navegador (o vayan a **http://localhost:8501**).
 
-La primera vez se crea la base de datos `datos/lrpromo.db` con los usuarios de prueba.
+El repositorio ya trae la base de datos `datos/lrpromo.db` con los usuarios y las
+**5 empresas de prueba** (ver más abajo). Si no existe, se crea sola al abrir la app.
+Para volver a dejarla como recién creada: `python datos_demo.py`.
 Si ya tenían la base del Sprint 1, al ejecutar se le agregan solas las tablas del Sprint 2
 (`schema_sprint2.sql`) y los usuarios `admin` y `pacho`, sin borrar los pedidos.
 Para empezar de cero, borren la carpeta `datos` y vuelvan a ejecutar.
@@ -63,7 +65,47 @@ bloqueando cookies. En `.streamlit/config.toml` quedaron `enableXsrfProtection =
 Todos pueden cambiar su clave en *Mi clave* (mínimo 8 caracteres). Los usuarios que crea el
 administrador reciben una clave inicial y deben cambiarla al entrar por primera vez.
 
-Ya viene un cliente con un diseño anterior aprobado (**Fondo de Empleados Demo**, NIT 900111222-3).
+## Empresas de prueba
+
+`datos_demo.py` crea 5 empresas con 9 pedidos repartidos por todo el proceso. Los pedidos se
+arman con las mismas funciones de `logica.py` que usa la app, así que cumplen todas las reglas
+y cada uno trae su arte en PDF, aprobaciones, fotos de muestra, remisión e historial completo.
+
+| Empresa | Pedido | Etapa | Para probar |
+|---|---|---|---|
+| Fondo de Empleados Andino (NIT 900111222-3) | OC-2026-118 | Facturado | Diseño aprobado para *Diseños anteriores*, factura y remisión en PDF |
+| | OC-2026-205 | Gestión del pedido | `lilian` reutiliza el diseño anterior o carga el arte |
+| Clínica Santa Helena | OC-CSH-0921 | Aprobación del arte (1 de 2) | `camilo` da la segunda aprobación |
+| | OC-CSH-0874 | Cumplido, con novedad | `lilian` genera la factura |
+| Constructora Horizonte Verde S.A.S. | OC-HV-3310 | En marcación (entrega nacional) | Alerta del proveedor para `asistente`; programar la recogida |
+| Corporación Universitaria del Aburrá | OC-UA-1502 | Control de calidad | Muestra pendiente: *Guardar conteo* está bloqueado para `manuela` hasta que `lilian` apruebe |
+| | OC-UA-1517 | Recogida y traslado | `pacho` confirma la recogida |
+| Cooperativa Cafetera La Montaña | OC-CLM-0457 | Listo para entrega (nacional) | `pacho` registra la entrega con la foto |
+| | OC-CLM-0471 | Arte rechazado | `lilian` carga la versión 2 del arte |
+
+Las fechas se calculan desde el día en que se crea la base de datos.
+
+## Subir a Railway
+
+El proyecto ya trae lo que Railway necesita:
+
+- `railway.json`: comando de inicio (`streamlit run app.py --server.port $PORT --server.address 0.0.0.0`)
+  y la revisión de salud en `/_stcore/health`.
+- `requirements.txt` y `.python-version` (Python 3.12) para que Railway instale todo solo.
+- `Procfile` con el mismo comando, por si se usa otra plataforma.
+
+Pasos:
+
+1. En [railway.com](https://railway.com) → *New Project* → *Deploy from GitHub repo* → elegir este repositorio.
+2. Cuando termine el despliegue: *Settings* → *Networking* → *Generate Domain*. Esa es la dirección pública (con HTTPS,
+   así que en el celular también funciona el botón de cámara).
+3. Entrar con cualquiera de los usuarios de prueba (clave `1234`).
+
+**Sobre los datos.** Sin más configuración, la app usa la base de datos que viene en el repositorio y cada nuevo
+despliegue vuelve a los datos de prueba (lo que se registre en la app se pierde al redesplegar). Para que los datos
+se conserven: en el servicio, *+ New* → *Volume* montado en `/data`, y en *Variables* agregar
+`LRPROMO_DATOS=/data`. La primera vez la app crea allí la base con las 5 empresas de prueba. Para reiniciar los
+datos de prueba basta con borrar el volumen y crear otro.
 
 > Para probar la doble aprobación con dos personas a la vez, abran la app en dos navegadores
 > distintos (o uno normal y otro en ventana privada), o en el computador y el celular.
@@ -78,6 +120,8 @@ lrpromo_streamlit/
 ├── estilo.css        # Diseño (papel caqui, carbón y cobalto, sin sombras)
 ├── schema.sql        # Tablas de la base de datos (Sprint 1)
 ├── schema_sprint2.sql # Tablas nuevas del Sprint 2 (se agregan sin borrar datos)
+├── datos_demo.py     # 5 empresas de prueba con pedidos en distintas etapas
+├── railway.json      # Configuración para desplegar en Railway
 ├── .streamlit/config.toml   # Tema de colores y tipografía de Streamlit
 ├── static/           # Tipografía Geist incluida (funciona sin internet, licencia OFL)
 ├── tests/            # Pruebas automáticas de las reglas de negocio (Sprint 1 y Sprint 2)

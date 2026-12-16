@@ -55,7 +55,8 @@ MUESTRA_APROBADA = "Muestra aprobada"
 MUESTRA_RECHAZADA = "Muestra rechazada"
 
 CONDICIONES_PAGO = ["Contado", "30 días", "60 días"]
-TIPOS_ENTREGA = ["Local", "Nacional"]
+ENTREGA_AREA = "Área metropolitana"
+TIPOS_ENTREGA = [ENTREGA_AREA, "Nacional"]
 TECNICAS = ["Tampografía", "Serigrafía (screen)", "Grabado láser", "Bordado",
             "Placa metálica", "Marquilla tejida", "Sublimación"]
 # HEIC (fotos de iPhone) no se acepta: el navegador y Streamlit no la pueden mostrar.
@@ -102,9 +103,11 @@ class ErrorNegocio(Exception):
 # ---------------------------------------------------------------------------
 
 CARPETA_PROYECTO = os.path.dirname(os.path.abspath(__file__))
+# En Railway (u otro servidor) se puede guardar todo en un volumen: LRPROMO_DATOS=/data
+CARPETA_DATOS = os.environ.get("LRPROMO_DATOS") or os.path.join(CARPETA_PROYECTO, "datos")
 CONFIG = {
-    "base_datos": os.path.join(CARPETA_PROYECTO, "datos", "lrpromo.db"),
-    "archivos": os.path.join(CARPETA_PROYECTO, "datos", "archivos"),
+    "base_datos": os.path.join(CARPETA_DATOS, "lrpromo.db"),
+    "archivos": os.path.join(CARPETA_DATOS, "archivos"),
 }
 
 
@@ -126,9 +129,11 @@ def conexion():
         con.close()
 
 
-def preparar_base_datos(reiniciar=False):
+def preparar_base_datos(reiniciar=False, empresas_prueba=False):
     """Crea la base de datos con los datos de demostración si todavía no existe.
-    Si ya existe (por ejemplo, la del Sprint 1), le agrega lo del Sprint 2 sin borrar nada."""
+    Si ya existe (por ejemplo, la del Sprint 1), le agrega lo del Sprint 2 sin borrar nada.
+    empresas_prueba=True (lo usa la app) carga las 5 empresas de prueba de datos_demo.py;
+    sin él (lo usan las pruebas) solo se carga el cliente mínimo de demostración."""
     os.makedirs(CONFIG["archivos"], exist_ok=True)
     nueva = reiniciar or not os.path.exists(CONFIG["base_datos"])
     with conexion() as con:
@@ -137,8 +142,14 @@ def preparar_base_datos(reiniciar=False):
                 con.executescript(f.read())
         _migrar_sprint2(con)
         if nueva:
-            _cargar_datos_demo(con)
+            if empresas_prueba:
+                _usuarios_demo(con)
+            else:
+                _cargar_datos_demo(con)
         _usuarios_sprint2(con)
+    if nueva and empresas_prueba:
+        import datos_demo
+        datos_demo.cargar()
 
 
 def _migrar_sprint2(con):
@@ -149,6 +160,8 @@ def _migrar_sprint2(con):
     if "debe_cambiar_clave" not in columnas:
         con.execute("ALTER TABLE usuarios ADD COLUMN debe_cambiar_clave INTEGER NOT NULL DEFAULT 0")
     con.execute("UPDATE pedidos SET etapa = ? WHERE etapa = 'En despacho'", (ETAPA_LISTO,))
+    # Las entregas "Local" ahora se llaman "Área metropolitana"
+    con.execute("UPDATE pedidos SET tipo_entrega = ? WHERE tipo_entrega = 'Local'", (ENTREGA_AREA,))
     with open(os.path.join(CARPETA_PROYECTO, "schema_sprint2.sql"), encoding="utf8") as f:
         con.executescript(f.read())
 
@@ -162,8 +175,8 @@ def _usuarios_sprint2(con):
                         (usuario, nombre, generate_password_hash("1234"), rol))
 
 
-def _cargar_datos_demo(con):
-    """Usuarios de prueba (clave 1234) y un pedido antiguo con un arte aprobado (para HU04)."""
+def _usuarios_demo(con):
+    """Usuarios de prueba del Sprint 1 (clave 1234)."""
     usuarios = [
         ("lilian", "Lilian (Gerente)", "gerente"),
         ("camilo", "Camilo (Director de fotografía)", "aprobador"),
@@ -173,6 +186,11 @@ def _cargar_datos_demo(con):
     for usuario, nombre, rol in usuarios:
         con.execute("INSERT INTO usuarios (usuario, nombre, clave_hash, rol) VALUES (?,?,?,?)",
                     (usuario, nombre, generate_password_hash("1234"), rol))
+
+
+def _cargar_datos_demo(con):
+    """Usuarios de prueba y un pedido antiguo con un arte aprobado (para HU04). Lo usan las pruebas."""
+    _usuarios_demo(con)
     con.execute("INSERT INTO clientes (nombre, nit) VALUES ('Fondo de Empleados Demo', '900111222-3')")
     con.execute("INSERT INTO clientes (nombre, nit) VALUES ('Clínica Demo', '900333444-5')")
     con.execute(
@@ -180,7 +198,7 @@ def _cargar_datos_demo(con):
            contacto_correo, fecha_entrega, condiciones_pago, tipo_entrega, direccion_entrega,
            etapa, creado_por, creado_en)
            VALUES (1,'OC-2025-118','Tatiana Gómez','3001234567','compras@fondodemo.co',
-           '2025-09-15','30 días','Local','Calle 10 # 20-30, Medellín','Facturado',3,
+           '2025-09-15','30 días','Área metropolitana','Calle 10 # 20-30, Medellín','Facturado',3,
            '2025-08-20 09:00')""")
     con.execute("INSERT INTO items_pedido (pedido_id, producto, cantidad) "
                 "VALUES (1,'Llaveros metálicos aniversario 5 años',800)")

@@ -18,7 +18,7 @@ DATOS = {
     "cliente_nombre": "Clínica Demo", "cliente_nit": "900333444-5",
     "contacto_nombre": "Laura Ruiz", "contacto_telefono": "3105556677",
     "contacto_correo": "compras@clinicademo.co", "numero_oc": "OC-777",
-    "fecha_entrega": "2026-12-15", "condiciones_pago": "30 días", "tipo_entrega": "Local",
+    "fecha_entrega": "2026-12-15", "condiciones_pago": "30 días", "tipo_entrega": "Área metropolitana",
     "direccion_entrega": "Carrera 50 # 10-20, Medellín",
 }
 PRODUCTOS = [("Tulas de algodón crudo", 500)]
