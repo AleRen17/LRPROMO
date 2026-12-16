@@ -53,6 +53,26 @@ def html(contenido):
     st.html(contenido)
 
 
+def mostrar_fotos(archivos, ancho=150):
+    """Muestra las fotos guardadas. Si alguna no se puede abrir (por ejemplo, una foto HEIC
+    subida antes del arreglo), avisa en vez de romper toda la página del pedido."""
+    buenas, malas = [], 0
+    for archivo in archivos:
+        try:
+            contenido = L.leer_archivo(archivo)
+        except OSError:
+            malas += 1
+            continue
+        if L.es_imagen_valida(contenido):
+            buenas.append(contenido)
+        else:
+            malas += 1
+    if buenas:
+        st.image(buenas, width=ancho)
+    if malas:
+        st.caption(f"{malas} archivo(s) no se pueden mostrar porque no son imágenes JPG, PNG o WEBP.")
+
+
 def abrir_pedido(pedido_id):
     st.session_state["pedido_id"] = pedido_id
     st.switch_page(PAGINA_DETALLE)
@@ -89,6 +109,9 @@ def pagina_ingreso():
             if st.form_submit_button("Ingresar", type="primary", use_container_width=True):
                 try:
                     st.session_state["usuario"] = L.autenticar(nombre, clave)
+                    if st.session_state["usuario"]["debe_cambiar_clave"]:
+                        st.session_state["aviso"] = {"zona": "clave", "tipo": "error",
+                                                     "texto": "Estás usando la clave inicial. Cámbiala para continuar."}
                     st.rerun()
                 except ErrorNegocio as error:
                     st.session_state["aviso"] = {"zona": "ingreso", "tipo": "error", "texto": str(error)}
@@ -169,6 +192,15 @@ def pagina_nuevo():
                 a, b = st.columns([3, 1])
                 filas.append((a.text_input(f"Producto {i}"),
                               b.number_input("Cantidad", min_value=0, step=1, value=None, key=f"cantidad_{i}")))
+        arte_pdf = tecnica = pantone = None
+        if usuario()["rol"] == "gerente":
+            st.divider()
+            with grupo("Arte del pedido", "Opcional. Cargar el arte es un paso del pedido: si ya lo tienes, "
+                                          "adjúntalo aquí y queda pendiente de la doble aprobación."):
+                arte_pdf = st.file_uploader("Arte en PDF", type=["pdf"], key="arte_nuevo")
+                a, b = st.columns(2)
+                tecnica = a.selectbox("Técnica de marcación", L.TECNICAS, index=None, placeholder="Selecciona")
+                pantone = b.text_input("Código Pantone", placeholder="286 C")
         st.divider()
         mostrar_aviso("nuevo")  # junto al botón, que es donde está la persona al enviar
         _, boton = st.columns([3, 1])
@@ -177,10 +209,15 @@ def pagina_nuevo():
     if enviado:
         productos = [(producto, cantidad or 0) for producto, cantidad in filas]
         try:
-            pedido_id = L.registrar_pedido(usuario(), d, productos)
+            arte = None
+            if arte_pdf or tecnica or (pantone or "").strip():
+                arte = (arte_pdf.getvalue() if arte_pdf else None, arte_pdf.name if arte_pdf else "",
+                        tecnica, pantone)
+            pedido_id = L.registrar_pedido(usuario(), d, productos, arte)
+            etapa = L.ETAPA_ARTE if arte else L.ETAPA_GESTION
             st.session_state["aviso"] = {"zona": "detalle", "tipo": "ok",
                                          "texto": f"Pedido {codigo_pedido(pedido_id)} registrado en la etapa "
-                                                  f"\"{L.ETAPAS[0]}\"."}
+                                                  f"\"{etapa}\"."}
             abrir_pedido(pedido_id)
         except ErrorNegocio as error:
             st.session_state["aviso"] = {"zona": "nuevo", "tipo": "error", "texto": str(error)}
@@ -199,7 +236,10 @@ def pagina_detalle():
     if st.button("‹ Pedidos en curso", type="tertiary"):
         st.switch_page(PAGINA_PANEL)
 
-    info = L.detalle_pedido(pedido_id)
+    try:
+        info = L.detalle_pedido(pedido_id)
+    except ErrorNegocio:
+        st.switch_page(PAGINA_PANEL)
     p, arte, muestra = info["pedido"], info["arte"], info["muestra"]
     rol, i_etapa = usuario()["rol"], L.ETAPAS.index(info["pedido"]["etapa"])
 
@@ -210,11 +250,19 @@ def pagina_detalle():
     principal, lateral = st.columns([2.1, 1], gap="medium")
     with principal:
         seccion_arte(p, arte, info["artes"], rol, i_etapa)
+        seccion_abastecimiento(p, info, rol)
         seccion_marcacion(p, rol, i_etapa)
-        seccion_calidad(p, arte, muestra, rol, i_etapa)
+        seccion_recogida(p, info["recogida"], rol)
+        seccion_calidad(p, arte, muestra, rol, i_etapa, info["recogida"])
+        seccion_despacho(p, info, rol)
     with lateral:
         with st.container(key="seccion_datos"):
             html(C.datos_pedido(p, info["items"]))
+            if rol == "asistente" and p["etapa"] not in L.ETAPAS_CERRADAS:
+                corregir_pedido(p, info["items"])
+        if info["correos"]:
+            with st.container(key="seccion_correos"):
+                html(C.correos(info["correos"]))
         with st.container(key="seccion_historial"):
             html(C.historial(info["historial"]))
 
@@ -299,13 +347,15 @@ def seccion_marcacion(p, rol, i_etapa):
             st.caption("El asistente de seguimiento lo registra cuando el arte esté aprobado.")
 
 
-def seccion_calidad(p, arte, muestra, rol, i_etapa):
+def seccion_calidad(p, arte, muestra, rol, i_etapa, recogida=None):
     u = usuario()
     with st.container(key="seccion_calidad"):
         html(C.titulo_seccion("Control de calidad", C.estado(muestra["estado"]) if muestra else ""))
         mostrar_aviso("calidad")
 
-        if p["etapa"] == "En marcación":
+        puede_recibir = p["etapa"] == L.ETAPA_MARCACION or (
+            p["etapa"] == L.ETAPA_RECOGIDA and recogida and recogida["confirmada_en"])
+        if puede_recibir:
             if rol == "calidad":
                 with st.form("recepcion", border=False):
                     a, b = st.columns([2, 1], vertical_alignment="bottom")
@@ -315,7 +365,9 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa):
                     ejecutar("calidad", L.registrar_recepcion, u, p["id"], unidades)
                     st.rerun()
             else:
-                st.caption("El pedido está en el taller de marcación.")
+                st.caption("El pedido está en el taller de marcación o en camino a control de calidad.")
+        elif p["etapa"] == L.ETAPA_RECOGIDA:
+            st.caption("Se habilita cuando el transportador confirme que recogió el pedido.")
         elif i_etapa < 2:
             st.caption("Se habilita cuando el pedido vuelva del taller de marcación.")
 
@@ -331,7 +383,7 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa):
                 st.write(muestra["observaciones"])
             if muestra["motivo_rechazo"]:
                 html(C.aviso("error", muestra["motivo_rechazo"]))
-            st.image([L.leer_archivo(f) for f in muestra["fotos"]], width=150)
+            mostrar_fotos(muestra["fotos"])
 
             if rol == "gerente" and muestra["estado"] == L.MUESTRA_PENDIENTE:
                 aprobar, motivo, rechazar = st.columns([1.2, 3, 1], vertical_alignment="bottom")
@@ -349,8 +401,10 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa):
                 st.divider()
                 html('<h3 class="subtitulo">Registrar primera muestra</h3>')
                 with st.form("muestra", border=False, clear_on_submit=True):
-                    fotos = st.file_uploader("Fotos de la muestra", type=sorted(L.EXT_FOTOS),
-                                             accept_multiple_files=True)
+                    fotos = st.file_uploader("Fotos de la muestra (JPG, PNG o WEBP)", type=sorted(L.EXT_FOTOS),
+                                             accept_multiple_files=True,
+                                             help="Las fotos HEIC del iPhone no se pueden ver en el navegador. "
+                                                  "En el iPhone: Ajustes > Cámara > Formatos > Más compatible.")
                     with st.expander("Tomar la foto con la cámara"):
                         camara = st.camera_input("Cámara", label_visibility="collapsed")
                     observaciones = st.text_input("Observaciones, si hay")
@@ -375,6 +429,283 @@ def seccion_calidad(p, arte, muestra, rol, i_etapa):
             if enviado:
                 ejecutar("calidad", L.registrar_conteo, u, p["id"], buenas, defectuosas)
                 st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# HU15 Corregir los datos de un pedido
+# ---------------------------------------------------------------------------
+
+def corregir_pedido(p, items):
+    mostrar_aviso("correccion")
+    with st.expander("Corregir datos del pedido"):
+        en_produccion = p["etapa"] in L.ETAPAS_PRODUCCION
+        with st.form("corregir", border=False):
+            cambios = {
+                "contacto_nombre": st.text_input("Nombre del contacto", p["contacto_nombre"]),
+                "contacto_telefono": st.text_input("Teléfono", p["contacto_telefono"]),
+                "contacto_correo": st.text_input("Correo", p["contacto_correo"]),
+                "direccion_entrega": st.text_input("Dirección de entrega", p["direccion_entrega"]),
+            }
+            fecha = st.date_input("Fecha de entrega", L._a_fecha(p["fecha_entrega"]), format="DD/MM/YYYY")
+            cambios["fecha_entrega"] = fecha.isoformat() if fecha else ""
+            cambios["condiciones_pago"] = st.selectbox(
+                "Condiciones de pago", L.CONDICIONES_PAGO,
+                index=L.CONDICIONES_PAGO.index(p["condiciones_pago"]) if p["condiciones_pago"] in L.CONDICIONES_PAGO else 0)
+            cambios["tipo_entrega"] = st.selectbox(
+                "Tipo de entrega", L.TIPOS_ENTREGA,
+                index=L.TIPOS_ENTREGA.index(p["tipo_entrega"]) if p["tipo_entrega"] in L.TIPOS_ENTREGA else 0)
+            cantidades = {}
+            for i in items:
+                cantidades[i["id"]] = st.number_input(f"Cantidad de {i['producto']}", min_value=1, step=1,
+                                                      value=i["cantidad"], disabled=en_produccion,
+                                                      key=f"cantidad_item_{i['id']}")
+            if en_produccion:
+                st.caption("La cantidad no se puede cambiar: el taller ya está trabajando sobre ella.")
+            enviado = st.form_submit_button("Guardar cambios", type="primary", use_container_width=True)
+        if enviado:
+            ejecutar("correccion", L.editar_pedido, usuario(), p["id"], cambios,
+                     {} if en_produccion else cantidades)
+            st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# HU16 Abastecimiento, producción y alertas de proveedores
+# ---------------------------------------------------------------------------
+
+def seccion_abastecimiento(p, info, rol):
+    abastecimientos, alertas = info["abastecimientos"], info["alertas"]
+    puede_registrar = rol == "asistente" and p["etapa"] in (L.ETAPA_GESTION, L.ETAPA_ARTE, L.ETAPA_MARCACION)
+    if not abastecimientos and not puede_registrar:
+        return
+    with st.container(key="seccion_abastecimiento"):
+        html(C.titulo_seccion("Abastecimiento y proveedores"))
+        mostrar_aviso("abastecimiento")
+        if abastecimientos:
+            html(C.abastecimientos(abastecimientos, alertas))
+        for a in alertas:
+            if rol == "asistente" and a["vigencia"] in ("Activa", "Escalada"):
+                with st.form(f"alerta_{a['id']}", border=False):
+                    st.caption(f"Alerta de {a['proveedor']}: registra la respuesta del proveedor o taller.")
+                    texto, fecha = st.columns([2, 1])
+                    respuesta = texto.text_input("Respuesta", key=f"resp_{a['id']}", placeholder="Qué dijo el proveedor")
+                    nueva = fecha.date_input("Nueva fecha prometida", value=None, format="DD/MM/YYYY",
+                                             key=f"fecha_{a['id']}")
+                    cumplio_col, reprogramar_col = st.columns(2)
+                    cumplio = cumplio_col.form_submit_button("Cumplió, cerrar alerta", type="primary",
+                                                             use_container_width=True)
+                    reprogramar = reprogramar_col.form_submit_button("Reprogramar", use_container_width=True)
+                if cumplio or reprogramar:
+                    ejecutar("abastecimiento", L.atender_alerta, usuario(), a["id"], bool(cumplio),
+                             nueva.isoformat() if nueva else None, respuesta)
+                    st.rerun()
+        if puede_registrar:
+            with st.expander("Registrar compra o fabricación"):
+                with st.form("abastecimiento", border=False, clear_on_submit=True):
+                    a, b = st.columns(2)
+                    modalidad = a.selectbox("Modalidad", L.MODALIDADES, index=None, placeholder="Selecciona")
+                    proveedor = b.text_input("Proveedor o taller", placeholder="Taller de maquila")
+                    descripcion = a.text_input("Qué se compra o fabrica", placeholder="Cajas de litografía")
+                    dias = b.number_input("Tiempo de entrega (días hábiles)", min_value=0, step=1, value=None)
+                    enviado = st.form_submit_button("Guardar y programar alerta", type="primary")
+                if enviado:
+                    ejecutar("abastecimiento", L.registrar_abastecimiento, usuario(), p["id"], modalidad,
+                             proveedor, dias, descripcion)
+                    st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# HU17 Recogida y traslado desde el taller
+# ---------------------------------------------------------------------------
+
+def seccion_recogida(p, recogida, rol):
+    if not recogida and p["etapa"] != L.ETAPA_MARCACION:
+        return
+    with st.container(key="seccion_recogida"):
+        html(C.titulo_seccion("Recogida y traslado",
+                              C.estado("Recogido" if recogida and recogida["confirmada_en"] else
+                                       "Programada" if recogida else "")
+                              if recogida else ""))
+        mostrar_aviso("recogida")
+        if recogida:
+            html(C.recogida(recogida))
+            if (rol == "transportador" and not recogida["confirmada_en"] and p["etapa"] == L.ETAPA_RECOGIDA
+                    and recogida["transportador_id"] == usuario()["id"]):
+                if st.button("Confirmar que recogí el pedido", type="primary"):
+                    ejecutar("recogida", L.confirmar_recogida, usuario(), p["id"])
+                    st.rerun()
+        elif rol == "asistente":
+            transportadores = L.transportadores()
+            opciones = {t["nombre"]: t["id"] for t in transportadores}
+            with st.form("recogida", border=False):
+                a, b, c = st.columns([1.2, 1.5, 1])
+                elegido = a.selectbox("Transportador", list(opciones), index=None, placeholder="Selecciona")
+                lugar = b.text_input("Lugar de recogida", placeholder="Taller de tampografía Robledo")
+                fecha = c.date_input("Fecha", value=None, format="DD/MM/YYYY")
+                enviado = st.form_submit_button("Programar recogida", type="primary")
+            if enviado:
+                ejecutar("recogida", L.programar_recogida, usuario(), p["id"], opciones.get(elegido), lugar,
+                         fecha.isoformat() if fecha else "")
+                st.rerun()
+        else:
+            st.caption("El asistente programa la recogida cuando el taller avise que terminó.")
+
+
+# ---------------------------------------------------------------------------
+# HU18 Remisión y rótulos, HU19 Entrega con soporte, HU20 Factura
+# ---------------------------------------------------------------------------
+
+def seccion_despacho(p, info, rol):
+    remision, entrega, factura = info["remision"], info["entrega"], info["factura"]
+    etapa = p["etapa"]
+    if L.ETAPAS.index(etapa) < L.ETAPAS.index(L.ETAPA_EMBALAJE):
+        return
+    with st.container(key="seccion_despacho"):
+        html(C.titulo_seccion("Despacho, entrega y factura", C.estado(etapa)))
+        mostrar_aviso("despacho")
+
+        # HU18
+        html('<h3 class="subtitulo">Remisión y rótulos</h3>')
+        if remision:
+            html(C.remision(remision))
+            a, b = st.columns(2)
+            a.download_button("Descargar remisión (PDF)", L.remision_pdf(p["id"]), key="pdf_remision",
+                              file_name=f"{L.codigo_remision(remision['id'])}.pdf", mime="application/pdf",
+                              use_container_width=True)
+            b.download_button("Descargar rótulos (PDF)", L.rotulos_pdf(p["id"]), key="pdf_rotulos",
+                              file_name=f"rotulos_{L.codigo_remision(remision['id'])}.pdf", mime="application/pdf",
+                              use_container_width=True)
+            if rol == "calidad" and etapa == L.ETAPA_EMBALAJE:
+                if st.button("Confirmar que el pedido quedó embalado", type="primary"):
+                    ejecutar("despacho", L.confirmar_embalaje, usuario(), p["id"])
+                    st.rerun()
+        elif rol == "calidad":
+            if st.button("Generar remisión y rótulos", type="primary"):
+                ejecutar("despacho", L.generar_remision, usuario(), p["id"])
+                st.rerun()
+        else:
+            st.caption("Control de calidad genera la remisión cuando el pedido está embalándose.")
+
+        # HU19
+        if L.ETAPAS.index(etapa) >= L.ETAPAS.index(L.ETAPA_LISTO):
+            st.divider()
+            html('<h3 class="subtitulo">Entrega</h3>')
+            if entrega:
+                html(C.entrega(entrega))
+                if entrega["nombre_original"].lower().endswith(".pdf"):
+                    st.download_button("Descargar soporte de entrega", L.leer_archivo(entrega["archivo"]),
+                                       file_name=entrega["nombre_original"], key="soporte_pdf")
+                else:
+                    mostrar_fotos([entrega["archivo"]], ancho=260)
+            elif rol in ("transportador", "asistente"):
+                with st.form("entrega", border=False, clear_on_submit=True):
+                    soporte = st.file_uploader("Foto de la remisión firmada o de la guía (obligatoria)",
+                                               type=sorted(L.EXT_SOPORTE))
+                    with st.expander("Tomar la foto con la cámara"):
+                        camara = st.camera_input("Cámara", label_visibility="collapsed", key="camara_entrega")
+                    transportadora = guia = ""
+                    if p["tipo_entrega"] == "Nacional":
+                        a, b = st.columns(2)
+                        transportadora = a.text_input("Transportadora", placeholder="TCC")
+                        guia = b.text_input("Número de guía")
+                    novedad = st.checkbox("Entrega con novedad")
+                    observacion = st.text_input("Observación de la novedad", placeholder="Qué faltó o qué pasó")
+                    enviado = st.form_submit_button("Confirmar entrega", type="primary")
+                if enviado:
+                    contenido, nombre = (soporte.getvalue(), soporte.name) if soporte else \
+                        (camara.getvalue(), "remision_firmada.jpg") if camara else (None, "")
+                    ejecutar("despacho", L.registrar_entrega, usuario(), p["id"], contenido, nombre, novedad,
+                             observacion, transportadora, guia)
+                    st.rerun()
+            else:
+                st.caption("El transportador carga la foto de la remisión firmada al entregar.")
+
+        # HU20
+        if entrega or factura:
+            st.divider()
+            html('<h3 class="subtitulo">Factura</h3>')
+            if factura:
+                html(C.factura(factura))
+                st.download_button("Descargar factura (PDF)", L.factura_pdf(p["id"]), key="pdf_factura",
+                                   file_name=f"{L.codigo_factura(factura['id'])}.pdf", mime="application/pdf")
+            elif rol == "gerente":
+                if entrega and entrega["con_novedad"]:
+                    html(C.aviso("error", f"Entrega con novedad: {entrega['observacion']}. Revísala antes de facturar."))
+                lineas = L.lineas_factura(p["id"])
+                with st.form("factura", border=False):
+                    valores = {}
+                    for i in lineas:
+                        valores[i["id"]] = st.number_input(
+                            f"Valor unitario de {i['producto']} ({i['cantidad']} unidades entregadas), sin IVA",
+                            min_value=0, step=100, value=None, key=f"valor_{i['id']}")
+                    enviado = st.form_submit_button("Generar factura", type="primary")
+                if enviado:
+                    ejecutar("despacho", L.generar_factura, usuario(), p["id"], valores)
+                    st.rerun()
+            else:
+                st.caption("La gerente genera la factura del pedido cumplido.")
+
+
+# ---------------------------------------------------------------------------
+# HU14 Usuarios (administrador) y cambio de clave (cada integrante)
+# ---------------------------------------------------------------------------
+
+def pagina_usuarios():
+    barra_usuario()
+    html('<div class="titular"><h1>Usuarios</h1><p class="titular-dato">Crea los usuarios con su rol y '
+         'desactívalos cuando salgan del equipo. Su historial en los pedidos se conserva.</p></div>')
+    mostrar_aviso("usuarios")
+    credenciales = st.session_state.pop("credenciales", None)
+    if credenciales:
+        html(C.aviso("ok", f"Correo enviado (simulado en el prototipo) con usuario {credenciales[0]} "
+                           f"y clave inicial {credenciales[1]}."))
+
+    with st.container(key="seccion_nuevo_usuario"):
+        html(C.titulo_seccion("Nuevo usuario"))
+        with st.form("nuevo_usuario", border=False, clear_on_submit=True):
+            a, b, c = st.columns([1.3, 1.5, 1.2])
+            nombre = a.text_input("Nombre")
+            correo = b.text_input("Correo")
+            rol = c.selectbox("Rol", list(L.ROLES), format_func=L.ROLES.get, index=None, placeholder="Selecciona")
+            enviado = st.form_submit_button("Crear y enviar credenciales", type="primary")
+        if enviado:
+            try:
+                mensaje, nuevo, clave = L.crear_usuario(usuario(), nombre, correo, rol)
+                st.session_state["aviso"] = {"zona": "usuarios", "tipo": "ok", "texto": mensaje}
+                st.session_state["credenciales"] = (nuevo, clave)
+            except ErrorNegocio as error:
+                st.session_state["aviso"] = {"zona": "usuarios", "tipo": "error", "texto": str(error)}
+            st.rerun()
+
+    with st.container(key="lista_usuarios"):
+        html(C.titulo_seccion("Equipo"))
+        for u in L.listar_usuarios():
+            fila, accion = st.columns([5, 1.3], vertical_alignment="center")
+            fila.html(C.fila_usuario(u, L.ROLES.get(u["rol"], u["rol"])))
+            if u["id"] != usuario()["id"]:
+                texto = "Desactivar" if u["activo"] else "Activar"
+                if accion.button(texto, key=f"estado_{u['id']}", use_container_width=True):
+                    ejecutar("usuarios", L.cambiar_estado_usuario, usuario(), u["id"], not u["activo"])
+                    st.rerun()
+
+
+def pagina_clave():
+    barra_usuario()
+    html(f'<div class="titular"><h1>Cambiar mi clave</h1><p class="titular-dato">Mínimo {L.CLAVE_MINIMA} '
+         'caracteres. Después de cambiarla vuelves a ingresar con la nueva.</p></div>')
+    mostrar_aviso("clave")
+    with st.container(key="seccion_clave"), st.form("clave", border=False):
+        actual = st.text_input("Clave actual", type="password", autocomplete="current-password")
+        nueva = st.text_input("Nueva clave", type="password", autocomplete="new-password")
+        repetida = st.text_input("Repite la nueva clave", type="password", autocomplete="new-password")
+        enviado = st.form_submit_button("Cambiar clave", type="primary")
+    if enviado:
+        try:
+            mensaje = L.cambiar_clave(usuario(), actual, nueva, repetida)
+            st.session_state.clear()
+            st.session_state["aviso"] = {"zona": "ingreso", "tipo": "ok", "texto": mensaje}
+        except ErrorNegocio as error:
+            st.session_state["aviso"] = {"zona": "clave", "tipo": "error", "texto": str(error)}
+        st.rerun()
 
 
 # ---------------------------------------------------------------------------
@@ -441,9 +772,14 @@ PAGINA_PANEL = st.Page(pagina_panel, title="Pedidos", url_path="pedidos", defaul
 PAGINA_NUEVO = st.Page(pagina_nuevo, title="Registrar pedido", url_path="nuevo")
 PAGINA_DETALLE = st.Page(pagina_detalle, title="Pedido", url_path="pedido", visibility="hidden")
 PAGINA_DISENOS = st.Page(pagina_disenos, title="Diseños anteriores", url_path="disenos")
+PAGINA_USUARIOS = st.Page(pagina_usuarios, title="Usuarios", url_path="usuarios")
+PAGINA_CLAVE = st.Page(pagina_clave, title="Mi clave", url_path="clave")
 
 if usuario() is None:
     st.navigation([st.Page(pagina_ingreso, title="Ingresar")], position="hidden").run()
+elif usuario()["debe_cambiar_clave"]:
+    # HU14: con la clave inicial solo se puede ir a cambiarla
+    st.navigation([PAGINA_CLAVE], position="hidden").run()
 else:
     rol = usuario()["rol"]
     paginas = [PAGINA_PANEL]
@@ -451,5 +787,7 @@ else:
         paginas.append(PAGINA_NUEVO)
     if rol == "gerente":
         paginas.append(PAGINA_DISENOS)
-    paginas.append(PAGINA_DETALLE)
+    if rol == "admin":
+        paginas.append(PAGINA_USUARIOS)
+    paginas += [PAGINA_CLAVE, PAGINA_DETALLE]
     st.navigation(paginas, position="top").run()

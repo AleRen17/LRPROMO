@@ -5,12 +5,15 @@ Los estilos están en estilo.css.
 """
 from html import escape as e
 
-from logica import ETAPAS, codigo_pedido
+from logica import ETAPAS, codigo_factura, codigo_pedido, codigo_remision, pesos
 
 
 def estado(texto):
-    clase = "ok" if texto in ("Aprobado", "Muestra aprobada") else \
-        "no" if texto in ("Rechazado", "Muestra rechazada") else "espera"
+    if not texto:
+        return ""
+    clase = "ok" if texto in ("Aprobado", "Muestra aprobada", "Recogido", "Cerrada", "Cumplido",
+                              "Facturado", "Listo para entrega / En transportador") else \
+        "no" if texto in ("Rechazado", "Muestra rechazada", "Escalada", "Atrasado", "Con novedad") else "espera"
     return f'<span class="estado estado-{clase}">{e(texto)}</span>'
 
 
@@ -30,7 +33,8 @@ def fila_pedido(p):
     return f"""
     <div class="pedido-fila">
       <span class="pedido-nombre"><strong>{codigo_pedido(p['id'])}</strong>{e(p['cliente'])}</span>
-      <span class="pedido-meta"><span>OC {e(p['numero_oc'])}</span><span>Entrega {e(p['fecha_entrega'])}</span></span>
+      <span class="pedido-meta"><span>OC {e(p['numero_oc'])}</span><span>Entrega {e(p['fecha_entrega'])}</span>
+        {estado("Atrasado") if p.get("atrasado") else ""}</span>
       <span class="pedido-etapa">{linea_mini(p['etapa'])}<span>{e(p['etapa'])}</span></span>
     </div>"""
 
@@ -48,6 +52,34 @@ def bloque_pendientes(pend):
     for m in pend["muestras_rechazadas"]:
         filas.append(("x", f"Devolver al taller la muestra de {codigo_pedido(m['pedido_id'])}, {m['cliente']}",
                       f'<span class="pendientes-motivo">{e(m["motivo_rechazo"])}</span>'))
+    for a in pend.get("alertas", []):
+        filas.append(("x" if a["vigencia"] == "Escalada" else "punto",
+                      f"Llamar a {a['proveedor']}: alerta de {codigo_pedido(a['pedido_id'])}, {a['cliente']}",
+                      estado(a["vigencia"])))
+    for a in pend.get("escaladas", []):
+        filas.append(("x", f"Pedido atrasado {codigo_pedido(a['pedido_id'])}, {a['cliente']}: "
+                           f"{a['proveedor']} sin respuesta desde el {a['fecha_alerta']}", estado("Atrasado")))
+    for p in pend.get("por_despachar", []):
+        filas.append(("punto", f"Coordinar el despacho de {codigo_pedido(p['id'])}, {p['cliente']}",
+                      '<span class="pendientes-motivo">Embalado y listo para entrega</span>'))
+    for x in pend.get("sin_correo", []):
+        filas.append(("x", f"Avisar al cliente de {codigo_pedido(x['pedido_id'])}, {x['cliente']}: "
+                           "el pedido no tiene un correo válido", ""))
+    for r in pend.get("recogidas", []):
+        filas.append(("punto", f"Recoger {codigo_pedido(r['pedido_id'])}, {r['cliente']}, en {r['lugar']}",
+                      f'<span class="pendientes-motivo">{e(r["fecha"])}</span>'))
+    for p in pend.get("por_entregar", []):
+        filas.append(("punto", f"Entregar {codigo_pedido(p['id'])}, {p['cliente']}, en {p['direccion_entrega']}", ""))
+    for r in pend.get("por_recibir", []):
+        filas.append(("punto", f"Recibir {codigo_pedido(r['pedido_id'])}, {r['cliente']}: ya fue recogido del taller", ""))
+    for p in pend.get("por_embalar", []):
+        filas.append(("punto", f"Generar remisión y embalar {codigo_pedido(p['id'])}, {p['cliente']}", ""))
+    for x in pend.get("novedades", []):
+        filas.append(("x", f"Revisar la novedad de entrega de {codigo_pedido(x['pedido_id'])}, {x['cliente']} "
+                           "antes de facturar", f'<span class="pendientes-motivo">{e(x["observacion"])}</span>'))
+    for x in pend.get("por_facturar", []):
+        filas.append(("punto", f"Facturar {codigo_pedido(x['pedido_id'])}, {x['cliente']}",
+                      f'<span class="pendientes-motivo">Entregado {e(x["registrada_en"])}</span>'))
     if not filas:
         return ""
     items = "".join(
@@ -59,7 +91,7 @@ def bloque_pendientes(pend):
 def titular_pedido(p):
     return f"""
     <div class="titular titular-pedido">
-      <h1>{e(p['cliente'])}</h1>
+      <h1>{e(p['cliente'])} {estado("Atrasado") if p.get("atrasado") else ""}</h1>
       <dl class="ficha">
         <div><dt>Pedido</dt><dd>{codigo_pedido(p['id'])}</dd></div>
         <div><dt>Orden de compra</dt><dd>{e(p['numero_oc'])}</dd></div>
@@ -158,6 +190,92 @@ def historial(registros):
     return f'<h2>Historial</h2><ol class="historial">{filas}</ol>'
 
 
+def abastecimientos(lista, alertas):
+    por_id = {a["abastecimiento_id"]: a for a in alertas}
+    filas = []
+    for a in lista:
+        alerta = por_id.get(a["id"])
+        chip = estado(alerta["vigencia"]) if alerta else ""
+        que = f" · {e(a['descripcion'])}" if a["descripcion"] else ""
+        respuesta = ""
+        if alerta and alerta["respuesta"]:
+            respuesta = (f"<br><small>Respuesta: {e(alerta['respuesta'])} ({e(alerta['atendida_por_nombre'] or '')}, "
+                         f"{e(alerta['atendida_en'] or '')})</small>")
+        filas.append(f'<li><span><strong>{e(a["proveedor"])}</strong> {e(a["modalidad"])}{que}<br>'
+                     f'<small>{a["dias_entrega"]} días hábiles. Esperado el {e(alerta["fecha_alerta"] if alerta else a["fecha_esperada"])}. '
+                     f'Registró {e(a["registrado_por_nombre"])}, {e(a["registrado_en"])}</small>{respuesta}</span>{chip}</li>')
+    return f'<ul class="lista-simple">{"".join(filas)}</ul>'
+
+
+def recogida(r):
+    confirmada = (f"Recogido el {e(r['confirmada_en'])}" if r["confirmada_en"]
+                  else "Pendiente de confirmar por el transportador")
+    return f"""
+    <dl class="datos">
+      <div><dt>Transportador</dt><dd>{e(r['transportador'])}</dd></div>
+      <div><dt>Lugar</dt><dd>{e(r['lugar'])}</dd></div>
+      <div><dt>Fecha</dt><dd>{e(r['fecha'])}</dd></div>
+      <div><dt>Estado</dt><dd>{confirmada}</dd></div>
+      <div><dt>Programó</dt><dd>{e(r['programada_por_nombre'])}, {e(r['programada_en'])}</dd></div>
+    </dl>"""
+
+
+def remision(r):
+    embalado = (f"{e(r['embalado_por_nombre'])}, {e(r['embalado_en'])}" if r["embalado_en"] else "Todavía no")
+    return f"""
+    <dl class="datos">
+      <div><dt>Remisión</dt><dd>{codigo_remision(r['id'])}</dd></div>
+      <div><dt>Unidades</dt><dd>{r['unidades']}</dd></div>
+      <div><dt>Dirección</dt><dd>{e(r['direccion'])}</dd></div>
+      <div><dt>Generada</dt><dd>{e(r['generada_por_nombre'])}, {e(r['generada_en'])}</dd></div>
+      <div><dt>Embalado</dt><dd>{embalado}</dd></div>
+    </dl>"""
+
+
+def entrega(x):
+    novedad = (f'{estado("Con novedad")} {e(x["observacion"])}' if x["con_novedad"] else "Sin novedad")
+    guia = (f"<div><dt>Transportadora</dt><dd>{e(x['transportadora'])} · guía {e(x['guia'])}</dd></div>"
+            if x["transportadora"] or x["guia"] else "")
+    correo = "Enviado al cliente" if x["correo_enviado"] else "No enviado: falta un correo válido"
+    return f"""
+    <dl class="datos">
+      <div><dt>Entregó</dt><dd>{e(x['registrada_por_nombre'])}, {e(x['registrada_en'])}</dd></div>
+      <div><dt>Novedad</dt><dd>{novedad}</dd></div>{guia}
+      <div><dt>Aviso</dt><dd>{correo}</dd></div>
+    </dl>"""
+
+
+def factura(f):
+    return f"""
+    <dl class="datos">
+      <div><dt>Estado</dt><dd>{estado("Facturado")}</dd></div>
+      <div><dt>Factura</dt><dd>{codigo_factura(f['id'])}</dd></div>
+      <div><dt>Fecha</dt><dd>{e(f['generada_en'])}</dd></div>
+      <div><dt>Generó</dt><dd>{e(f['generada_por_nombre'])}</dd></div>
+      <div><dt>Total</dt><dd>{pesos(f['total'])} <small>(IVA {pesos(f['iva'])})</small></dd></div>
+    </dl>"""
+
+
+def correos(lista):
+    filas = "".join(f'<li><time>{e(c["enviado_en"])}</time><p><strong>Para {e(c["destinatario"])}</strong> '
+                    f'{e(c["asunto"])}</p></li>' for c in lista)
+    return f'<h2>Correos enviados</h2><ol class="historial">{filas}</ol>'
+
+
+def fila_usuario(u, rol):
+    if u["activo"]:
+        chip = '<span class="estado estado-ok">Activo</span>'
+    else:
+        chip = '<span class="estado estado-no">Inactivo</span>'
+    clave = '<span class="nota">Usa la clave inicial</span>' if u["debe_cambiar_clave"] else ""
+    return f"""
+    <div class="pedido-fila">
+      <span class="pedido-nombre"><strong>{e(u['usuario'])}</strong>{e(u['nombre'])}</span>
+      <span class="pedido-meta"><span>{e(rol)}</span><span>{e(u['correo'] or '')}</span>{clave}</span>
+      <span class="pedido-etapa">{chip}</span>
+    </div>"""
+
+
 def aviso(tipo, texto):
     if tipo == "error":
         return f'<div class="franja franja-error" role="alert"><span class="marca-x">×</span>{e(texto)}</div>'
@@ -196,6 +314,8 @@ def usuarios_demo():
         <dt><code>camilo</code></dt><dd>Director de fotografía, segundo aprobador</dd>
         <dt><code>asistente</code></dt><dd>Asistente de seguimiento</dd>
         <dt><code>manuela</code></dt><dd>Control de calidad y embalaje</dd>
+        <dt><code>pacho</code></dt><dd>Transportador de confianza</dd>
+        <dt><code>admin</code></dt><dd>Administrador del sistema</dd>
       </dl>
     </div>"""
 

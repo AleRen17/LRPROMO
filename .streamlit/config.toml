@@ -3,6 +3,12 @@
 [server]
 enableStaticServing = true
 maxUploadSize = 25
+# Arreglo del error "AxiosError: Request failed with status code 403" al subir archivos.
+# Streamlit rechazaba la subida cuando la app se abría por una dirección distinta a localhost
+# (la Network URL desde el celular, un túnel o un despliegue): la cookie de seguridad XSRF
+# no coincidía. En este prototipo se desactiva; en producción se pondría detrás de HTTPS.
+enableXsrfProtection = false
+enableCORS = false
 
 [browser]
 gatherUsageStats = false

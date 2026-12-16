@@ -167,7 +167,7 @@ hr { border-color: var(--linea) !important; margin: 1.25rem 0 !important; }
 
 .bloque-titulo { font-size: 1.05rem; color: rgba(255,255,255,.72); margin-bottom: 2rem !important; }
 .bloque-titulo strong { color: #fff; font-weight: 500; }
-.recorrido-pedido { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.recorrido-pedido { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
 .recorrido-pedido li { position: relative; display: flex; flex-direction: column; gap: .75rem; padding-right: .5rem; margin: 0; }
 .recorrido-pedido li:not(:last-child)::after { content: ""; position: absolute; top: 11px; left: 22px; right: 0; height: 1.5px; background: rgba(255,255,255,.35); }
 .recorrido-pedido li.hecha::after { background: #fff; }
@@ -256,3 +256,11 @@ hr { border-color: var(--linea) !important; margin: 1.25rem 0 !important; }
   .conteo dd { font-size: 1.5rem; }
   .palabra-gigante { margin-top: 3rem !important; }
 }
+
+/* Sprint 2: listas de proveedores y alertas, y la lista de usuarios */
+.lista-simple { list-style: none; padding: 0; margin: .5rem 0 1rem; font-size: .92rem; }
+.lista-simple li { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;
+                   padding: .65rem 0; border-top: 1px solid var(--linea); margin: 0; }
+.lista-simple small { color: var(--tinta-suave); }
+.titular-pedido h1 .estado { font-size: .9rem; vertical-align: middle; }
+.pedido-meta .estado { font-size: .78rem; }
