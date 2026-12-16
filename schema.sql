@@ -46,7 +46,7 @@ CREATE TABLE pedidos (
     contacto_correo TEXT NOT NULL,
     fecha_entrega TEXT NOT NULL,
     condiciones_pago TEXT NOT NULL,
-    tipo_entrega TEXT NOT NULL,          -- Local | Nacional
+    tipo_entrega TEXT NOT NULL,          -- Área metropolitana | Nacional
     direccion_entrega TEXT NOT NULL,
     etapa TEXT NOT NULL,
     taller_marcacion TEXT,

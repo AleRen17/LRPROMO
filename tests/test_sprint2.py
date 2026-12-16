@@ -326,3 +326,25 @@ class MigracionBaseSprint1(Sprint2):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmpresasPrueba(unittest.TestCase):
+    """Base de datos de prueba para la demostración y Railway: 5 empresas en distintas etapas."""
+
+    def test_cinco_empresas_en_distintas_etapas(self):
+        import shutil
+        import tempfile
+        carpeta = tempfile.mkdtemp()
+        try:
+            L.configurar(carpeta)
+            L.preparar_base_datos(empresas_prueba=True)
+            with L.conexion() as con:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM clientes").fetchone()[0], 5)
+                etapas = {f[0] for f in con.execute("SELECT etapa FROM pedidos")}
+                self.assertGreaterEqual(len(etapas), 8)
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM pedidos WHERE tipo_entrega = 'Local'")
+                                 .fetchone()[0], 0)
+            muestra = [p for p in L.pedidos_en_curso() if p["etapa"] == L.ETAPA_CALIDAD][0]
+            self.assertEqual(L.detalle_pedido(muestra["id"])["muestra"]["estado"], L.MUESTRA_PENDIENTE)
+        finally:
+            shutil.rmtree(carpeta, ignore_errors=True)
