@@ -33,7 +33,7 @@ def fila_pedido(p):
     return f"""
     <div class="pedido-fila">
       <span class="pedido-nombre"><strong>{codigo_pedido(p['id'])}</strong>{e(p['cliente'])}</span>
-      <span class="pedido-meta"><span>OC {e(p['numero_oc'])}</span><span>Entrega {e(p['fecha_entrega'])}</span>
+      <span class="pedido-meta"><span>{e(p['numero_oc'])}</span><span>Entrega {e(p['fecha_entrega'])}</span>
         {estado("Atrasado") if p.get("atrasado") else ""}</span>
       <span class="pedido-etapa">{linea_mini(p['etapa'])}<span>{e(p['etapa'])}</span></span>
     </div>"""

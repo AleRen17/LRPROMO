@@ -180,15 +180,15 @@ def pagina_nuevo():
             d["contacto_telefono"] = b.text_input("Teléfono")
             d["contacto_correo"] = st.text_input("Correo")
         st.divider()
-        with grupo("Orden de compra", "No se puede registrar dos veces el mismo número de orden para un cliente."):
+        with grupo("Orden de compra", "El número de la orden de compra lo genera el sistema al registrar "
+                                      "el pedido, consecutivo y sin repetirse."):
             a, b = st.columns(2)
-            d["numero_oc"] = a.text_input("Número de la orden de compra")
-            fecha = b.date_input("Fecha de entrega", value=None, format="DD/MM/YYYY")
+            fecha = a.date_input("Fecha de entrega", value=None, format="DD/MM/YYYY")
             d["fecha_entrega"] = fecha.isoformat() if fecha else ""
-            d["condiciones_pago"] = a.selectbox("Condiciones de pago", L.CONDICIONES_PAGO, index=None,
+            d["condiciones_pago"] = b.selectbox("Condiciones de pago", L.CONDICIONES_PAGO, index=None,
                                                 placeholder="Selecciona")
-            d["tipo_entrega"] = b.selectbox("Tipo de entrega", L.TIPOS_ENTREGA, index=None, placeholder="Selecciona")
-            d["direccion_entrega"] = st.text_input("Dirección de entrega")
+            d["tipo_entrega"] = a.selectbox("Tipo de entrega", L.TIPOS_ENTREGA, index=None, placeholder="Selecciona")
+            d["direccion_entrega"] = b.text_input("Dirección de entrega")
         st.divider()
         with grupo("Productos", f"Hasta {FILAS_PRODUCTOS} referencias. Deja vacías las filas que no uses."):
             filas = []
@@ -220,8 +220,9 @@ def pagina_nuevo():
             pedido_id = L.registrar_pedido(usuario(), d, productos, arte)
             etapa = L.ETAPA_ARTE if arte else L.ETAPA_GESTION
             st.session_state["aviso"] = {"zona": "detalle", "tipo": "ok",
-                                         "texto": f"Pedido {codigo_pedido(pedido_id)} registrado en la etapa "
-                                                  f"\"{etapa}\"."}
+                                         "texto": f"Pedido {codigo_pedido(pedido_id)} registrado con la orden de "
+                                                  f"compra {L.detalle_pedido(pedido_id)['pedido']['numero_oc']} "
+                                                  f"en la etapa \"{etapa}\"."}
             abrir_pedido(pedido_id)
         except ErrorNegocio as error:
             st.session_state["aviso"] = {"zona": "nuevo", "tipo": "error", "texto": str(error)}
@@ -755,12 +756,12 @@ def pagina_disenos():
                 info, accion = st.columns([1.4, 1], vertical_alignment="center", gap="medium")
                 info.html(f"""
                     <div class="arte-pdf"><span class="arte-pdf-icono">PDF</span>
-                      <span>{d['productos']}<small>{codigo_pedido(d['pedido_id'])}, OC {d['numero_oc']},
+                      <span>{d['productos']}<small>{codigo_pedido(d['pedido_id'])}, {d['numero_oc']},
                       {d['cargado_en'][:10]}. {d['tecnica']}, Pantone {d['pantone']}</small></span></div>""")
                 info.download_button("Descargar PDF", L.leer_archivo(d["archivo"]), file_name=d["nombre_original"],
                                      mime="application/pdf", key=f"pdf_diseno_{d['id']}")
                 if r["destinos"]:
-                    opciones = {f"{codigo_pedido(x['id'])}, OC {x['numero_oc']}": x["id"] for x in r["destinos"]}
+                    opciones = {f"{codigo_pedido(x['id'])}, {x['numero_oc']}": x["id"] for x in r["destinos"]}
                     elegido = accion.selectbox("Usar en el pedido", list(opciones), key=f"destino_{d['id']}")
                     if accion.button("Reutilizar", type="primary", key=f"reusar_{d['id']}"):
                         destino = opciones[elegido]

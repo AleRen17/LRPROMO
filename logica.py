@@ -73,7 +73,6 @@ CAMPOS_OBLIGATORIOS = {
     "contacto_nombre": "Nombre del contacto",
     "contacto_telefono": "Teléfono del contacto",
     "contacto_correo": "Correo del contacto",
-    "numero_oc": "Número de la orden de compra",
     "fecha_entrega": "Fecha de entrega",
     "condiciones_pago": "Condiciones de pago",
     "tipo_entrega": "Tipo de entrega",
@@ -362,7 +361,9 @@ def autenticar(usuario, clave):
 # ---------------------------------------------------------------------------
 
 def registrar_pedido(usuario, datos, productos, arte=None):
-    """datos: dict con los CAMPOS_OBLIGATORIOS. productos: lista de (producto, cantidad).
+    """datos: dict con los CAMPOS_OBLIGATORIOS. El número de la orden de compra no se digita:
+    el sistema lo genera consecutivo (OC-AAAA-NNNN) al guardar el pedido.
+    productos: lista de (producto, cantidad).
     arte (opcional): (contenido_pdf, nombre_pdf, tecnica, pantone). Cargar el arte es un paso
     del pedido (corrección de la revisión con la monitora), por eso se puede hacer al registrarlo.
     Devuelve el id del pedido creado."""
@@ -395,16 +396,11 @@ def registrar_pedido(usuario, datos, productos, arte=None):
     with conexion() as con:
         cliente = con.execute("SELECT * FROM clientes WHERE nit = ?", (v["cliente_nit"],)).fetchone()
         if cliente:
-            existente = con.execute("SELECT id FROM pedidos WHERE cliente_id = ? AND numero_oc = ?",
-                                    (cliente["id"], v["numero_oc"])).fetchone()
-            if existente:
-                raise ErrorNegocio(f"La orden de compra {v['numero_oc']} ya fue registrada para este "
-                                   f"cliente en el pedido {codigo_pedido(existente['id'])}. "
-                                   "No se creó un duplicado.")
             cliente_id = cliente["id"]
         else:
             cliente_id = con.execute("INSERT INTO clientes (nombre, nit) VALUES (?,?)",
                                      (v["cliente_nombre"], v["cliente_nit"])).lastrowid
+        v["numero_oc"] = _siguiente_oc(con)
         pedido_id = con.execute(
             """INSERT INTO pedidos (cliente_id, numero_oc, contacto_nombre, contacto_telefono,
                contacto_correo, fecha_entrega, condiciones_pago, tipo_entrega, direccion_entrega,
@@ -414,11 +410,21 @@ def registrar_pedido(usuario, datos, productos, arte=None):
              v["direccion_entrega"], ETAPA_GESTION, usuario["id"], ahora())).lastrowid
         con.executemany("INSERT INTO items_pedido (pedido_id, producto, cantidad) VALUES (?,?,?)",
                         [(pedido_id, p, c) for p, c in items])
-        _historial(con, pedido_id, usuario, f"Registró el pedido (OC {v['numero_oc']})")
+        _historial(con, pedido_id, usuario, f"Registró el pedido con la orden de compra {v['numero_oc']}")
         if arte is not None:
             # Si el arte está incompleto, se lanza el error y no se guarda nada (ni el pedido).
             _insertar_arte(con, usuario, pedido_id, None, *arte)
     return pedido_id
+
+
+def _siguiente_oc(con):
+    """Número de orden de compra consecutivo por año: OC-2026-0001, OC-2026-0002, ...
+    Lo genera el sistema para que no se repita ni dependa de lo que alguien digite."""
+    prefijo = f"OC-{ahora()[:4]}-"
+    ultimo = con.execute(
+        "SELECT MAX(CAST(SUBSTR(numero_oc, ?) AS INTEGER)) FROM pedidos WHERE numero_oc LIKE ?",
+        (len(prefijo) + 1, prefijo + "%")).fetchone()[0]
+    return f"{prefijo}{(ultimo or 0) + 1:04d}"
 
 
 # ---------------------------------------------------------------------------
@@ -1150,7 +1156,7 @@ def registrar_entrega(usuario, pedido_id, contenido, nombre, con_novedad=False, 
             envio = ""
             if p["tipo_entrega"] == "Nacional" and (transportadora or guia):
                 envio = f" Transportadora: {transportadora or '-'}, guía {guia or '-'}."
-            _correo(con, pedido_id, p["contacto_correo"], f"Tu pedido OC {p['numero_oc']} ha sido cumplido",
+            _correo(con, pedido_id, p["contacto_correo"], f"Tu pedido de la orden de compra {p['numero_oc']} ha sido cumplido",
                     f"Hola {p['contacto_nombre']}. Tu pedido de la orden de compra {p['numero_oc']} fue "
                     f"entregado el {ahora()[:10]} (fecha pactada {p['fecha_entrega']}). Adjuntamos la foto "
                     f"de la remisión firmada.{envio} Gracias por tu compra. LR Promo.", usuario)
