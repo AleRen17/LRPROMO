@@ -219,7 +219,7 @@ class HU17Recogida(Sprint2):
         pid = self.en_marcacion()
         with self.assertRaisesRegex(ErrorNegocio, "el lugar de recogida"):
             L.programar_recogida(self.u["asistente"], pid, self.u["pacho"]["id"], "", "2026-12-18")
-        otro = self.pedido(numero_oc="OC-2")
+        otro = self.pedido()
         with self.assertRaisesRegex(ErrorNegocio, "no está listo para recogerse"):
             L.programar_recogida(self.u["asistente"], otro, self.u["pacho"]["id"], "Robledo", "2026-12-18")
 
@@ -244,7 +244,8 @@ class HU18Remision(Sprint2):
         r = L.detalle_pedido(pid)["remision"]
         self.assertEqual((r["unidades"], r["direccion"]), (492, "Carrera 50 # 10-20, Medellín"))
         self.assertTrue(L.remision_pdf(pid).startswith(b"%PDF"))
-        self.assertIn(b"OC-777", L.rotulos_pdf(pid))
+        oc = L.detalle_pedido(pid)["pedido"]["numero_oc"]
+        self.assertIn(oc.encode(), L.rotulos_pdf(pid))
 
     def test_2_informacion_incompleta(self):
         pid = self.en_marcacion()
@@ -279,7 +280,7 @@ class HU19Entrega(Sprint2):
         L.registrar_entrega(self.u["pacho"], pid, PNG, "r.png")
         correo = L.detalle_pedido(pid)["correos"][0]
         self.assertEqual(correo["destinatario"], "compras@clinicademo.co")
-        self.assertIn("OC-777", correo["cuerpo"])
+        self.assertIn(L.detalle_pedido(pid)["pedido"]["numero_oc"], correo["cuerpo"])
 
     def test_3b_sin_correo_avisa_al_asistente(self):
         pid = self.listo()
@@ -319,8 +320,9 @@ class HU20Factura(Sprint2):
 class MigracionBaseSprint1(Sprint2):
     def test_la_base_existente_se_actualiza_sin_perder_datos(self):
         pid = self.pedido()
+        oc = L.detalle_pedido(pid)["pedido"]["numero_oc"]
         L.preparar_base_datos()  # segunda vez: no debe borrar nada
-        self.assertEqual(L.detalle_pedido(pid)["pedido"]["numero_oc"], "OC-777")
+        self.assertEqual(L.detalle_pedido(pid)["pedido"]["numero_oc"], oc)
         self.assertEqual(L.autenticar("admin", "1234")["rol"], "admin")
 
 

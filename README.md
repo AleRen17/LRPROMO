@@ -73,17 +73,18 @@ y cada uno trae su arte en PDF, aprobaciones, fotos de muestra, remisión e hist
 
 | Empresa | Pedido | Etapa | Para probar |
 |---|---|---|---|
-| Fondo de Empleados Andino (NIT 900111222-3) | OC-2026-118 | Facturado | Diseño aprobado para *Diseños anteriores*, factura y remisión en PDF |
-| | OC-2026-205 | Gestión del pedido | `lilian` reutiliza el diseño anterior o carga el arte |
-| Clínica Santa Helena | OC-CSH-0921 | Aprobación del arte (1 de 2) | `camilo` da la segunda aprobación |
-| | OC-CSH-0874 | Cumplido, con novedad | `lilian` genera la factura |
-| Constructora Horizonte Verde S.A.S. | OC-HV-3310 | En marcación (entrega nacional) | Alerta del proveedor para `asistente`; programar la recogida |
-| Corporación Universitaria del Aburrá | OC-UA-1502 | Control de calidad | Muestra pendiente: *Guardar conteo* está bloqueado para `manuela` hasta que `lilian` apruebe |
-| | OC-UA-1517 | Recogida y traslado | `pacho` confirma la recogida |
-| Cooperativa Cafetera La Montaña | OC-CLM-0457 | Listo para entrega (nacional) | `pacho` registra la entrega con la foto |
-| | OC-CLM-0471 | Arte rechazado | `lilian` carga la versión 2 del arte |
+| Fondo de Empleados Andino (NIT 900111222-3) | OC-2026-0001 | Facturado | Diseño aprobado para *Diseños anteriores*, factura y remisión en PDF |
+| | OC-2026-0009 | Gestión del pedido | `lilian` reutiliza el diseño anterior o carga el arte |
+| Clínica Santa Helena | OC-2026-0008 | Aprobación del arte (1 de 2) | `camilo` da la segunda aprobación |
+| | OC-2026-0002 | Cumplido, con novedad | `lilian` genera la factura |
+| Constructora Horizonte Verde S.A.S. | OC-2026-0005 | En marcación (entrega nacional) | Alerta del proveedor para `asistente`; programar la recogida |
+| Corporación Universitaria del Aburrá | OC-2026-0004 | Control de calidad | Muestra pendiente: *Guardar conteo* está bloqueado para `manuela` hasta que `lilian` apruebe |
+| | OC-2026-0006 | Recogida y traslado | `pacho` confirma la recogida |
+| Cooperativa Cafetera La Montaña | OC-2026-0003 | Listo para entrega (nacional) | `pacho` registra la entrega con la foto |
+| | OC-2026-0007 | Arte rechazado | `lilian` carga la versión 2 del arte |
 
-Las fechas se calculan desde el día en que se crea la base de datos.
+Las fechas se calculan desde el día en que se crea la base de datos. El número de la orden de compra
+lo genera el sistema (`OC-AAAA-NNNN`, consecutivo por año), así que nadie lo digita.
 
 ## Subir a Railway
 
@@ -143,7 +144,7 @@ Son 13 historias con 44 escenarios de aceptación.
 |---|---|---|
 | **HU01** Iniciar sesión en el sistema | Pantalla de ingreso y botón *Salir* | `autenticar`; claves cifradas con PBKDF2 (`generate_password_hash`) |
 | **HU02** Trabajar solo con las acciones de mi rol | Menú y formularios según rol y etapa del pedido | Navegación al final de `app.py` y `_exigir_rol` |
-| **HU03** Registrar pedido | Menú *Registrar pedido* (asistente) | `registrar_pedido` (incluye empresa nueva o existente por NIT y orden de compra duplicada) |
+| **HU03** Registrar pedido | Menú *Registrar pedido* (asistente) | `registrar_pedido` (incluye empresa nueva o existente por NIT; el número de la orden de compra lo genera el sistema, `OC-AAAA-NNNN`) |
 | **HU04** Consultar diseños anteriores | Menú *Diseños anteriores* (gerente) | `buscar_disenos`, `reutilizar_diseno` |
 | **HU05** Cargar arte para aprobación | *Registrar pedido* → *Arte del pedido* (gerente), o detalle del pedido → *Aprobación del arte* | `cargar_arte`, `registrar_pedido(..., arte=...)` |
 | **HU06** Consultar el arte y sus versiones | Detalle del pedido → *Descargar el PDF del arte* y *Versiones anteriores* | `detalle_pedido`, `leer_archivo` |

@@ -108,6 +108,26 @@ def cargar():
         _cargar(reloj)
     finally:
         reloj.restaurar()
+    _ordenar_numeros_oc()
+
+
+def _ordenar_numeros_oc():
+    """Los pedidos de prueba se arman por empresa y no en orden de fecha. Para que el consecutivo
+    de las órdenes de compra quede en el orden en que se registraron, se renumeran por fecha."""
+    with L.conexion() as con:
+        pedidos = con.execute("SELECT id, numero_oc, creado_en FROM pedidos ORDER BY creado_en, id").fetchall()
+        cambios, contador = {}, {}
+        for p in pedidos:
+            anio = p["creado_en"][:4]
+            contador[anio] = contador.get(anio, 0) + 1
+            cambios[p["id"]] = (p["numero_oc"], f"OC-{anio}-{contador[anio]:04d}")
+        con.execute("UPDATE pedidos SET numero_oc = 'tmp-' || id")
+        for pid, (antes, nuevo) in cambios.items():
+            con.execute("UPDATE pedidos SET numero_oc = ? WHERE id = ?", (nuevo, pid))
+            con.execute("UPDATE historial SET accion = REPLACE(accion, ?, ?) WHERE pedido_id = ?",
+                        (antes, nuevo, pid))
+            con.execute("UPDATE correos SET asunto = REPLACE(asunto, ?, ?), cuerpo = REPLACE(cuerpo, ?, ?) "
+                        "WHERE pedido_id = ?", (antes, nuevo, antes, nuevo, pid))
 
 
 def _cargar(r):
@@ -115,8 +135,9 @@ def _cargar(r):
     gerente, aprobador, asistente, calidad, pacho = (u[n] for n in ("lilian", "camilo", "asistente",
                                                                      "manuela", "pacho"))
 
-    def pedido(empresa, oc, productos, entrega_en_dias, quien=asistente, arte=None, **cambios):
-        datos = dict(EMPRESAS[empresa], numero_oc=oc, fecha_entrega=r.dia(entrega_en_dias), **cambios)
+    def pedido(empresa, productos, entrega_en_dias, quien=asistente, arte=None, **cambios):
+        # El número de la orden de compra lo genera el sistema (OC-AAAA-NNNN)
+        datos = dict(EMPRESAS[empresa], fecha_entrega=r.dia(entrega_en_dias), **cambios)
         return L.registrar_pedido(quien, datos, productos, arte)
 
     def con_arte(pid, empresa, producto, tecnica, pantone):
@@ -160,7 +181,7 @@ def _cargar(r):
     # 1. Fondo de Empleados Andino -------------------------------------------------
     # Pedido antiguo ya facturado (su arte aprobado sirve para "Diseños anteriores")
     r.en(40, "09:00")
-    p = pedido("fondo", "OC-2026-118", [("Llaveros metálicos aniversario 5 años", 800)], -20)
+    p = pedido("fondo", [("Llaveros metálicos aniversario 5 años", 800)], -20)
     r.en(39, "10:00")
     con_arte(p, "fondo", "Llaveros metálicos", "Grabado láser", "286 C")
     aprobar_ambos(p, 39)
@@ -174,20 +195,20 @@ def _cargar(r):
     L.generar_factura(gerente, p, {i["id"]: 9500 for i in L.lineas_factura(p)})
     # Pedido nuevo en gestión, esperando el arte (se puede reutilizar el diseño anterior)
     r.en(1, "16:40")
-    pedido("fondo", "OC-2026-205", [("Llaveros metálicos fin de año", 600),
+    pedido("fondo", [("Llaveros metálicos fin de año", 600),
                                     ("Bolsas ecológicas", 600)], 25)
 
     # 2. Clínica Santa Helena ------------------------------------------------------
     # Arte con 1 de 2 aprobaciones: falta Camilo
     r.en(3, "09:15")
-    p = pedido("clinica", "OC-CSH-0921", [("Termos de acero 500 ml", 300)], 20, quien=gerente,
+    p = pedido("clinica", [("Termos de acero 500 ml", 300)], 20, quien=gerente,
                arte=(arte_pdf("Clínica Santa Helena", "Termos de acero", "Grabado láser", "3005 C"),
                      "arte_termos.pdf", "Grabado láser", "3005 C"))
     r.en(2, "10:30")
     L.aprobar_arte(gerente, L.detalle_pedido(p)["arte"]["id"])
     # Pedido cumplido, esperando la factura
     r.en(25, "09:00")
-    p = pedido("clinica", "OC-CSH-0874", [("Tulas de algodón crudo", 500)], -2)
+    p = pedido("clinica", [("Tulas de algodón crudo", 500)], -2)
     r.en(24, "10:00")
     con_arte(p, "clinica", "Tulas de algodón", "Serigrafía", "Process Blue C")
     aprobar_ambos(p, 24)
@@ -201,7 +222,7 @@ def _cargar(r):
     # 3. Constructora Horizonte Verde ---------------------------------------------
     # En el taller de marcación, con una compra a proveedor y su alerta activa
     r.en(12, "08:45")
-    p = pedido("constructora", "OC-HV-3310", [("Gorras bordadas", 250), ("Chalecos reflectivos", 250)], 18)
+    p = pedido("constructora", [("Gorras bordadas", 250), ("Chalecos reflectivos", 250)], 18)
     r.en(11, "09:30")
     L.registrar_abastecimiento(asistente, p, "Compra a proveedor", "Textiles del Valle", 8,
                                "Chalecos reflectivos sin marcar")
@@ -214,7 +235,7 @@ def _cargar(r):
     # 4. Corporación Universitaria del Aburrá -------------------------------------
     # En control de calidad: muestra registrada, pendiente de la gerente (conteo bloqueado)
     r.en(14, "09:00")
-    p = pedido("universidad", "OC-UA-1502", [("Cuadernos argollados con logo", 400)], 9)
+    p = pedido("universidad", [("Cuadernos argollados con logo", 400)], 9)
     r.en(13, "11:00")
     con_arte(p, "universidad", "Cuadernos argollados", "Tampografía", "7621 C")
     aprobar_ambos(p, 13)
@@ -222,7 +243,7 @@ def _cargar(r):
     muestra(p, 1, "Muestra cuaderno\nCorporación Universitaria del Aburrá", "#8C2A2A", aprobar=False)
     # Segundo pedido: recogida programada en el taller, esperando que Pacho la confirme
     r.en(9, "10:00")
-    p = pedido("universidad", "OC-UA-1517", [("Mugs de cerámica", 200)], 12)
+    p = pedido("universidad", [("Mugs de cerámica", 200)], 12)
     r.en(8, "09:00")
     con_arte(p, "universidad", "Mugs de cerámica", "Sublimación", "7621 C")
     aprobar_ambos(p, 8)
@@ -234,7 +255,7 @@ def _cargar(r):
     # 5. Cooperativa Cafetera La Montaña ------------------------------------------
     # Listo para entrega (nacional), con remisión y rótulos generados
     r.en(20, "09:00")
-    p = pedido("cooperativa", "OC-CLM-0457", [("Bolsas de café 250 g estampadas", 1000)], 3)
+    p = pedido("cooperativa", [("Bolsas de café 250 g estampadas", 1000)], 3)
     r.en(19, "10:00")
     con_arte(p, "cooperativa", "Bolsas de café", "Serigrafía", "7533 C")
     aprobar_ambos(p, 19)
@@ -243,7 +264,7 @@ def _cargar(r):
     hasta_listo(p, 9, 985, 15)
     # Segundo pedido: el arte fue rechazado y la gerente debe cargar una nueva versión
     r.en(5, "14:00")
-    p = pedido("cooperativa", "OC-CLM-0471", [("Camisetas tipo polo bordadas", 150)], 22)
+    p = pedido("cooperativa", [("Camisetas tipo polo bordadas", 150)], 22)
     r.en(4, "09:00")
     con_arte(p, "cooperativa", "Camisetas polo", "Bordado", "7533 C")
     r.en(4, "16:10")

@@ -17,7 +17,7 @@ from logica import ErrorNegocio  # noqa: E402
 DATOS = {
     "cliente_nombre": "Clínica Demo", "cliente_nit": "900333444-5",
     "contacto_nombre": "Laura Ruiz", "contacto_telefono": "3105556677",
-    "contacto_correo": "compras@clinicademo.co", "numero_oc": "OC-777",
+    "contacto_correo": "compras@clinicademo.co",
     "fecha_entrega": "2026-12-15", "condiciones_pago": "30 días", "tipo_entrega": "Área metropolitana",
     "direccion_entrega": "Carrera 50 # 10-20, Medellín",
 }
@@ -76,12 +76,14 @@ class HU03RegistrarPedido(Base):
         self.assertIn("Fecha de entrega", str(e.exception))
         self.assertEqual(len(L.pedidos_en_curso()), 0)
 
-    def test_3_orden_de_compra_duplicada(self):
-        self.pedido()
-        with self.assertRaises(ErrorNegocio) as e:
-            self.pedido()
-        self.assertIn("ya fue registrada", str(e.exception))
-        self.assertEqual(len(L.pedidos_en_curso()), 1)
+    def test_3_numero_de_orden_generado_por_el_sistema(self):
+        """El número de la orden de compra no se digita: se genera consecutivo y nunca se repite,
+        aunque alguien intente enviar uno."""
+        anio = L.ahora()[:4]
+        primero = L.detalle_pedido(self.pedido())["pedido"]["numero_oc"]
+        segundo = L.detalle_pedido(self.pedido(numero_oc="OC-DIGITADA"))["pedido"]["numero_oc"]
+        self.assertEqual((primero, segundo), (f"OC-{anio}-0001", f"OC-{anio}-0002"))
+        self.assertEqual(len(L.pedidos_en_curso()), 2)
 
 
 class HU04ConsultarDisenos(Base):
@@ -96,8 +98,7 @@ class HU04ConsultarDisenos(Base):
         self.assertEqual(r[0]["disenos"], [])
 
     def test_3_reutilizar_diseno_sin_aprobaciones(self):
-        pid = self.pedido(cliente_nombre="Fondo de Empleados Demo", cliente_nit="900111222-3",
-                          numero_oc="OC-NUEVA")
+        pid = self.pedido(cliente_nombre="Fondo de Empleados Demo", cliente_nit="900111222-3")
         L.reutilizar_diseno(self.u["lilian"], 1, pid)
         a = self.arte(pid)
         self.assertEqual((a["estado"], a["reutilizado_de"], a["pantone"]), ("Pendiente de aprobación", 1, "286 C"))
