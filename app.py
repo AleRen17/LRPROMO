@@ -20,6 +20,10 @@ FILAS_PRODUCTOS = 5
 st.set_page_config(page_title="LR Promo | Seguimiento de pedidos", page_icon="🟦", layout="wide")
 L.preparar_base_datos(empresas_prueba=True)
 st.html(f"<style>{Path(__file__).with_name('estilo.css').read_text(encoding='utf8')}</style>")
+# Streamlit no tiene opción de idioma: este script pasa al español sus textos en inglés
+# (cargador de archivos, cámara, calendario, avisos). Ver traduccion.js.
+st.html(f"<script>{Path(__file__).with_name('traduccion.js').read_text(encoding='utf8')}</script>",
+        unsafe_allow_javascript=True)
 
 
 # ---------------------------------------------------------------------------
