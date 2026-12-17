@@ -57,7 +57,7 @@ MUESTRA_RECHAZADA = "Muestra rechazada"
 CONDICIONES_PAGO = ["Contado", "30 días", "60 días"]
 ENTREGA_AREA = "Área metropolitana"
 TIPOS_ENTREGA = [ENTREGA_AREA, "Nacional"]
-TECNICAS = ["Tampografía", "Serigrafía (screen)", "Grabado láser", "Bordado",
+TECNICAS = ["Tampografía", "Serigrafía", "Grabado láser", "Bordado",
             "Placa metálica", "Marquilla tejida", "Sublimación"]
 # HEIC (fotos de iPhone) no se acepta: el navegador y Streamlit no la pueden mostrar.
 # En el iPhone: Ajustes > Cámara > Formatos > "Más compatible" para que tome JPG.
@@ -162,6 +162,7 @@ def _migrar_sprint2(con):
     con.execute("UPDATE pedidos SET etapa = ? WHERE etapa = 'En despacho'", (ETAPA_LISTO,))
     # Las entregas "Local" ahora se llaman "Área metropolitana"
     con.execute("UPDATE pedidos SET tipo_entrega = ? WHERE tipo_entrega = 'Local'", (ENTREGA_AREA,))
+    con.execute("UPDATE artes SET tecnica = 'Serigrafía' WHERE tecnica = 'Serigrafía (screen)'")
     with open(os.path.join(CARPETA_PROYECTO, "schema_sprint2.sql"), encoding="utf8") as f:
         con.executescript(f.read())
 
