@@ -199,8 +199,9 @@ def pagina_nuevo():
         arte_pdf = tecnica = pantone = None
         if usuario()["rol"] == "gerente":
             st.divider()
-            with grupo("Arte del pedido", "Opcional. Cargar el arte es un paso del pedido: si ya lo tienes, "
-                                          "adjúntalo aquí y queda pendiente de la doble aprobación."):
+            with grupo("Arte del pedido", "Opcional. Si ya tienes el arte, adjunta el PDF con su técnica y "
+                                          "Pantone y queda pendiente de la doble aprobación. Si no, déjalo "
+                                          "vacío y cárgalo después desde el pedido."):
                 arte_pdf = st.file_uploader("Arte en PDF", type=["pdf"], key="arte_nuevo")
                 a, b = st.columns(2)
                 tecnica = a.selectbox("Técnica de marcación", L.TECNICAS, index=None, placeholder="Selecciona")
@@ -213,16 +214,29 @@ def pagina_nuevo():
     if enviado:
         productos = [(producto, cantidad or 0) for producto, cantidad in filas]
         try:
-            arte = None
-            if arte_pdf or tecnica or (pantone or "").strip():
-                arte = (arte_pdf.getvalue() if arte_pdf else None, arte_pdf.name if arte_pdf else "",
-                        tecnica, pantone)
-            pedido_id = L.registrar_pedido(usuario(), d, productos, arte)
+            # El arte es opcional: solo se guarda si está completo (PDF, técnica y Pantone).
+            # Si quedó a medias, el pedido se registra igual, sin arte, y se avisa qué faltó.
+            arte, nota_arte = None, ""
+            contenido = arte_pdf.getvalue() if arte_pdf else None
+            if contenido or tecnica or (pantone or "").strip():
+                faltan = L.faltantes_arte(contenido, tecnica, pantone)
+                if faltan:
+                    nota_arte = (" El arte no se guardó porque faltó " + ", ".join(faltan) +
+                                 ". Puedes cargarlo desde el pedido.")
+                else:
+                    arte = (contenido, arte_pdf.name, tecnica, pantone)
+            try:
+                pedido_id = L.registrar_pedido(usuario(), d, productos, arte)
+            except ErrorNegocio as error:
+                if arte is None or not str(error).startswith("No se guardó el arte"):
+                    raise
+                arte, nota_arte = None, f" {error} Puedes cargarlo desde el pedido."
+                pedido_id = L.registrar_pedido(usuario(), d, productos, None)
             etapa = L.ETAPA_ARTE if arte else L.ETAPA_GESTION
             st.session_state["aviso"] = {"zona": "detalle", "tipo": "ok",
                                          "texto": f"Pedido {codigo_pedido(pedido_id)} registrado con la orden de "
                                                   f"compra {L.detalle_pedido(pedido_id)['pedido']['numero_oc']} "
-                                                  f"en la etapa \"{etapa}\"."}
+                                                  f"en la etapa \"{etapa}\".{nota_arte}"}
             abrir_pedido(pedido_id)
         except ErrorNegocio as error:
             st.session_state["aviso"] = {"zona": "nuevo", "tipo": "error", "texto": str(error)}

@@ -446,7 +446,8 @@ def cargar_arte(usuario, pedido_id, contenido_pdf, nombre_pdf, tecnica, pantone)
     return f"Arte versión {version} guardado y enviado a los aprobadores."
 
 
-def _insertar_arte(con, usuario, pedido_id, actual, contenido_pdf, nombre_pdf, tecnica, pantone):
+def faltantes_arte(contenido_pdf, tecnica, pantone):
+    """Lo que le falta a un arte para poder guardarse (lista vacía si está completo)."""
     faltan = []
     if not contenido_pdf:
         faltan.append("el archivo PDF del arte")
@@ -454,6 +455,11 @@ def _insertar_arte(con, usuario, pedido_id, actual, contenido_pdf, nombre_pdf, t
         faltan.append("el código Pantone")
     if not (tecnica or "").strip():
         faltan.append("la técnica de marcación")
+    return faltan
+
+
+def _insertar_arte(con, usuario, pedido_id, actual, contenido_pdf, nombre_pdf, tecnica, pantone):
+    faltan = faltantes_arte(contenido_pdf, tecnica, pantone)
     if faltan:
         raise ErrorNegocio("No se guardó el arte. Falta " + ", ".join(faltan) + ".")
     guardado = _guardar_archivo(contenido_pdf, nombre_pdf, {"pdf"})
